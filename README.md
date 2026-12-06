@@ -9,6 +9,6 @@ Ini prototipe: belum ada server, login, GPS, atau pembayaran sungguhan. Order da
 
 ## Build
 
-Setiap push ke `main` menjalankan GitHub Actions (`.github/workflows/build-apk.yml`) yang membuat kedua APK. Unduh dari tab Actions, bagian Artifacts.
+Setiap push ke `main` menjalankan GitHub Actions (`.github/workflows/build-apk.yml`) yang membuat kedua APK dan menerbitkannya di halaman Releases.
 
 APK ditandatangani dengan kunci uji yang dibuat ulang di setiap build, jadi untuk memasang versi baru, hapus dulu versi lama di HP.
