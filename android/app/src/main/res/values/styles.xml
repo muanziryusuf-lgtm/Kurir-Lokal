@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KurirLokal" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#17324D</item>
+        <item name="android:colorAccent">#F5A524</item>
+        <item name="android:statusBarColor">#17324D</item>
+        <item name="android:windowBackground">#F6F7F9</item>
+    </style>
+</resources>

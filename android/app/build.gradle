@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'id.kurirlokal.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'id.kurirlokal'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-uji'
+    }
+
+    // Kunci tanda tangan versi uji (dibuat otomatis oleh GitHub Actions). Bukan untuk Play Store.
+    signingConfigs {
+        uji {
+            storeFile file(System.getenv('KL_KEYSTORE') ?: 'uji.keystore')
+            storePassword 'kurirlokal-uji'
+            keyAlias 'uji'
+            keyPassword 'kurirlokal-uji'
+        }
+    }
+
+    flavorDimensions 'peran'
+    productFlavors {
+        pelanggan { dimension 'peran'; applicationIdSuffix '.pelanggan' }
+        driver { dimension 'peran'; applicationIdSuffix '.driver' }
+    }
+
+    sourceSets {
+        pelanggan { assets.srcDirs = ['../../web/pelanggan', '../../web/shared'] }
+        driver { assets.srcDirs = ['../../web/driver', '../../web/shared'] }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.uji
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

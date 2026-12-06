@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17324D">
+<title>Kurir Lokal Driver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="common.js"></script>
+<script>
+(function () {
+  const store = makeStore('kl_driver_v1', { name: 'Budi Santoso', motor: 'Honda Beat · AB 4521 KL', online: false, requests: [], active: null, history: [] });
+  const S = () => store.get();
+  const app = document.getElementById('app');
+  let timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+  const CUSTOMERS = ['Sari', 'Andi', 'Mega', 'Yusuf', 'Lina', 'Fajar', 'Dewi', 'Rizky'];
+  const PLACES = ['Pasar Beringharjo', 'Stasiun Tugu', 'Kampus UGM', 'Jl. Kaliurang km 5', 'Perum Griya Asri Blok C2', 'Alun-alun Kidul', 'Terminal Giwangan', 'Jl. Parangtritis no. 12', 'Masjid Jogokariyan', 'Toko Bangunan Sinar Jaya'];
+  const SHOPS = { makanan: ['Warung Gudeg Bu Tini', 'Bakmi Jawa Pak Narto', 'Ayam Geprek Mbak Ika'], belanja: ['Pasar Kranggan', 'Indomaret Jl. Magelang', 'Apotek Sehat Farma'] };
+  const NOTES = {
+    ojek: ['Tunggu di depan gerbang', 'Bawa helm tambahan ya', ''],
+    barang: ['1 kardus sedang, tidak mudah pecah', 'Dokumen dalam map, tolong jangan sampai basah', '2 tas pakaian'],
+    makanan: ['2 gudeg komplit, 1 es teh manis', '3 bakmi goreng, tidak pedas', '1 ayam geprek level 3, 1 nasi tambah'],
+    belanja: ['Beras 5 kg, telur 1 kg, minyak 2 liter', 'Paracetamol 1 strip, plester luka', 'Sayur bayam 2 ikat, tempe 2 papan, cabai 1/4 kg']
+  };
+  const STEPS = {
+    ojek: ['Menuju lokasi jemput', 'Sudah sampai, jemput pelanggan', 'Antar ke tujuan', 'Terima pembayaran'],
+    barang: ['Menuju lokasi ambil', 'Ambil barang', 'Antar ke tujuan', 'Terima pembayaran'],
+    makanan: ['Menuju toko', 'Beli pesanan & kirim nota', 'Antar ke pelanggan', 'Terima pembayaran'],
+    belanja: ['Menuju toko', 'Beli titipan & kirim nota', 'Antar ke pelanggan', 'Terima pembayaran']
+  };
+  const BUY_STEP = 1;
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const header = (title, back) => '<header class="top slim">' + (back ? '<button class="iconbtn" aria-label="Kembali" onclick="history.back()">' + ic('back') + '</button>' : '') + '<h1>' + title + '</h1></header>';
+  const TABS = [{ r: 'home', ic: 'home', label: 'Order' }, { r: 'riwayat', ic: 'wallet', label: 'Pendapatan' }, { r: 'akun', ic: 'user', label: 'Profil' }];
+  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const svcIcon = (svc, size) => '<span style="width:42px;height:42px;border-radius:12px;background:var(--navy-soft);color:var(--navy);display:grid;place-items:center;flex:none">' + ic(SERVICES[svc].icon, size || 20) + '</span>';
+
+  function newRequest() {
+    const svc = pick(Object.keys(SERVICES));
+    const from = isBuyService(svc) ? pick(SHOPS[svc]) : pick(PLACES);
+    let to = pick(PLACES); if (to === from) to = PLACES[0];
+    return { id: uid(), svc: svc, customer: pick(CUSTOMERS), from: from, to: to, note: pick(NOTES[svc]), km: (1 + Math.random() * 7).toFixed(1), pay: Math.random() < 0.6 ? 'tunai' : 'qris', status: 'new', created: Date.now() };
+  }
+
+  // ---------- Beranda ----------
+  function home() {
+    const s = S();
+    const done = s.history.filter((h) => h.created >= today() && h.status === 'done');
+    const earn = done.reduce((a, h) => a + h.price, 0);
+    let h = '<header class="top"><div class="row between"><div class="brand"><span class="mark">' + ic('bolt', 18) + '</span>Kurir Lokal Driver</div><span class="pill amber">Versi uji</span></div>' +
+      '<div class="row between" style="margin-top:16px"><div><h1>' + (s.online ? 'Anda sedang online' : 'Anda sedang offline') + '</h1><div class="sub">' + (s.online ? 'Order di sekitar akan masuk di bawah' : 'Nyalakan untuk menerima order') + '</div></div>' +
+      '<button class="switch ' + (s.online ? 'on' : '') + '" role="switch" aria-checked="' + s.online + '" aria-label="Online" onclick="KD.toggle()"></button></div>' +
+      '<div class="grid2" style="margin-top:14px"><div class="stat"><b>' + rp(earn) + '</b><span>Ongkos hari ini</span></div><div class="stat"><b>' + done.length + '</b><span>Order selesai hari ini</span></div></div></header><main>';
+    if (s.active) {
+      const a = s.active;
+      h += '<button class="card row" style="width:100%;text-align:left;cursor:pointer;border-color:var(--amber)" onclick="go(\'active\')">' + svcIcon(a.svc) + '<span class="grow"><b>Order aktif: ' + SERVICES[a.svc].name + '</b><br><span class="small muted">' + esc(STEPS[a.svc][a.step]) + '</span></span><span class="pill amber">Buka</span></button>';
+    }
+    const reqs = s.requests.filter((r) => r.status !== 'gone');
+    h += '<div class="sec row between"><span>Order masuk</span>' + (s.online && !s.active ? '<span class="spin" aria-label="Mencari order"></span>' : '') + '</div>';
+    if (!s.online) h += '<div class="empty">Anda offline. Nyalakan tombol di atas untuk mulai menerima order.</div>';
+    else if (!reqs.length) h += '<div class="empty">Menunggu order di sekitar Anda…</div>';
+    else h += reqs.map(reqCard).join('');
+    h += '<p class="testnote">Versi uji coba. Order dan pelanggan di aplikasi ini hanya contoh.</p></main>' + tabsBar(TABS, 'home');
+    return h;
+  }
+
+  function reqCard(r) {
+    const st = r.status === 'sent' ? '<span class="pill amber">Tawaran ' + rp(r.price) + ' terkirim</span>' : r.status === 'lost' ? '<span class="pill">Pelanggan memilih driver lain</span>' : '<span class="pill ok">Baru</span>';
+    return '<div class="card"><div class="row" style="margin-bottom:12px">' + svcIcon(r.svc) + '<div class="grow"><b>' + SERVICES[r.svc].name + '</b> · <span class="small muted">' + esc(r.customer) + ' · ' + r.km + ' km</span><div>' + st + '</div></div></div>' +
+      routeBlock(r.from, r.to) + (r.note ? '<p class="small" style="margin:10px 0 0"><b>Catatan:</b> ' + esc(r.note) + '</p>' : '') +
+      '<div class="row" style="margin-top:12px;gap:8px"><span class="pill">' + PAY[r.pay] + '</span>' + (isBuyService(r.svc) ? '<span class="pill amber">Driver talangi dulu</span>' : '') + '</div>' +
+      (r.status === 'new' ? '<div class="row" style="margin-top:12px"><button class="btn ghost sm" style="flex:1" onclick="KD.skip(\'' + r.id + '\')">Lewati</button><button class="btn sm" style="flex:2" onclick="go(\'offer/' + r.id + '\')">Kirim tawaran</button></div>' : '') +
+      (r.status === 'lost' ? '<button class="btn ghost sm" style="margin-top:12px;width:100%" onclick="KD.skip(\'' + r.id + '\')">Hapus dari daftar</button>' : '') + '</div>';
+  }
+
+  // ---------- Kirim tawaran ----------
+  let offerPrice = 0;
+  function offer(id) {
+    const r = S().requests.find((x) => x.id === id);
+    if (!r || r.status !== 'new') { setTimeout(() => go('home'), 0); return ''; }
+    const sug = Math.round((8000 + r.km * 2500) / 1000) * 1000;
+    const opts = [sug - 2000, sug, sug + 3000];
+    if (!offerPrice) offerPrice = sug;
+    return header('Kirim tawaran', true) + '<main><div class="card"><div class="row" style="margin-bottom:12px">' + svcIcon(r.svc) + '<div><b>' + SERVICES[r.svc].name + '</b><div class="small muted">' + esc(r.customer) + ' · ' + r.km + ' km</div></div></div>' + routeBlock(r.from, r.to) +
+      (r.note ? '<p class="small" style="margin:10px 0 0"><b>Catatan:</b> ' + esc(r.note) + '</p>' : '') + '</div>' +
+      '<div class="card"><h2>Ongkos yang Anda tawarkan</h2><div class="chips">' + opts.map((v) => '<button type="button" class="chip ' + (v === offerPrice ? 'on' : '') + '" onclick="KD.setPrice(' + v + ')">' + rp(v) + '</button>').join('') + '</div>' +
+      '<label class="f" for="price">Atau isi sendiri (Rp)</label><input class="input" id="price" inputmode="numeric" value="' + offerPrice + '" oninput="KD.typePrice(this.value)">' +
+      (isBuyService(r.svc) ? '<div class="banner" style="margin-top:12px">Ini ongkos Anda saja. Harga belanjaan Anda bayar dulu di toko, lalu diganti pelanggan sesuai nota.</div>' : '') +
+      '<p class="small muted">Saran ongkos dihitung dari jarak (contoh). Anda bebas menentukan harga.</p></div>' +
+      '<button class="btn" onclick="KD.sendOffer(\'' + r.id + '\')">Kirim tawaran ' + '<span id="pv">' + rp(offerPrice) + '</span></button></main>';
+  }
+
+  // ---------- Order aktif ----------
+  function active() {
+    const a = S().active;
+    if (!a) { setTimeout(() => go('home'), 0); return ''; }
+    const steps = STEPS[a.svc], buy = isBuyService(a.svc), last = a.step === steps.length - 1;
+    let h = header('Order aktif', false) + '<main>' +
+      '<div class="map" role="img" aria-label="Contoh peta"><span class="pin" style="left:' + (18 + a.step * 18) + '%;top:46%;background:var(--navy)"></span><span class="pin" style="left:80%;top:28%;background:var(--amber)"></span><span class="tag">Peta contoh · belum terhubung GPS</span></div>' +
+      '<div class="card"><div class="row between" style="margin-bottom:12px"><div class="row">' + svcIcon(a.svc) + '<div><b>' + SERVICES[a.svc].name + ' · ' + esc(a.customer) + '</b><div class="small muted">Ongkos disepakati ' + rp(a.price) + '</div></div></div>' +
+      '<button class="iconbtn" style="background:var(--navy-soft);color:var(--navy)" aria-label="Telepon pelanggan" onclick="toast(\'Telepon belum tersedia di versi uji\')">' + ic('phone', 20) + '</button></div>' + routeBlock(a.from, a.to) +
+      (a.note ? '<p class="small" style="margin:10px 0 0"><b>Catatan:</b> ' + esc(a.note) + '</p>' : '') + '</div>' +
+      '<div class="card"><h2>Langkah</h2><ul class="steps">' + steps.map((s, i) => '<li class="' + (i < a.step ? 'done' : i === a.step ? 'now' : '') + '"><span class="s">' + (i < a.step ? ic('check', 13) : i + 1) + '</span>' + esc(s) + '</li>').join('') + '</ul></div>';
+    if (buy && a.step === BUY_STEP) {
+      if (a.receiptState === 'waiting') h += '<div class="card row"><span class="spin"></span><div class="grow"><b>Menunggu pelanggan menyetujui nota</b><div class="small muted">Nota ' + rp(a.receipt) + '</div></div></div>';
+      else h += '<div class="card"><h2 class="row">' + ic('receipt', 20) + 'Kirim nota belanja</h2><label class="f" for="nota" style="margin-top:0">Total di nota (Rp)</label><input class="input" id="nota" inputmode="numeric" placeholder="Contoh: 68500">' +
+        '<button class="btn ghost" style="margin-top:10px" onclick="toast(\'Foto nota belum tersedia di versi uji\')">Foto nota (segera hadir)</button><button class="btn" style="margin-top:10px" onclick="KD.sendReceipt()">Kirim nota ke pelanggan</button></div>';
+    } else if (last) {
+      const total = a.price + (a.receipt || 0);
+      h += '<div class="card"><h2>Tagih ke pelanggan</h2>' + (a.receipt ? '<div class="total"><span>Ganti belanja (nota)</span><b>' + rp(a.receipt) + '</b></div>' : '') +
+        '<div class="total"><span>Ongkos</span><b>' + rp(a.price) + '</b></div><div class="total big"><span>Total</span><span>' + rp(total) + '</span></div><div class="total small muted"><span>Cara bayar</span><span>' + PAY[a.pay] + '</span></div>' +
+        (a.pay === 'qris' ? '<div class="banner" style="margin-top:8px">Pelanggan bayar lewat QRIS/transfer. Di versi uji ini pembayaran belum sungguhan.</div>' : '') +
+        '<button class="btn" style="margin-top:12px" onclick="KD.finish()">Pembayaran diterima, selesai</button></div>';
+    } else {
+      h += '<button class="btn" onclick="KD.next()">' + ['Sudah sampai', a.svc === 'ojek' ? 'Pelanggan sudah naik' : 'Barang sudah diambil', 'Sampai di tujuan'][a.step] + '</button>';
+    }
+    h += '</main>';
+    return h;
+  }
+
+  // ---------- Pendapatan ----------
+  function riwayat() {
+    const s = S();
+    const done = s.history.filter((h) => h.status === 'done');
+    const total = done.reduce((a, h) => a + h.price, 0);
+    let h = header('Pendapatan', false) + '<main><div class="card"><div class="small muted">Total ongkos (data uji)</div><div class="price" style="font-size:26px">' + rp(total) + '</div><div class="small muted">' + done.length + ' order selesai</div></div>';
+    h += done.length ? '<div class="card">' + done.map((o) => '<div class="list-item">' + svcIcon(o.svc) + '<div class="grow"><b>' + SERVICES[o.svc].name + '</b> · <span class="small muted">' + esc(o.customer) + '</span><div class="small muted">' + fmtTime(o.created) + ' · ' + PAY[o.pay] + (o.receipt ? ' · nota ' + rp(o.receipt) : '') + '</div></div><b>' + rp(o.price) + '</b></div>').join('') + '</div>' : '<div class="empty">Belum ada order selesai.</div>';
+    return h + '</main>' + tabsBar(TABS, 'riwayat');
+  }
+
+  function akun() {
+    const s = S();
+    return header('Profil', false) + '<main><div class="card"><label class="f" for="nm" style="margin-top:0">Nama</label><input class="input" id="nm" value="' + esc(s.name) + '" onchange="KD.setField(\'name\',this.value)">' +
+      '<label class="f" for="mt">Motor & plat nomor</label><input class="input" id="mt" value="' + esc(s.motor) + '" onchange="KD.setField(\'motor\',this.value)"></div>' +
+      '<div class="card"><h2>Tentang versi uji</h2><p class="small muted" style="margin:0">Aplikasi ini masih prototipe. Order dibuat otomatis sebagai contoh dan belum terhubung ke aplikasi pelanggan. Belum ada server, login, GPS, atau pembayaran sungguhan.</p></div>' +
+      '<button class="btn ghost" onclick="KD.reset()">Hapus semua data uji</button><p class="testnote">Kurir Lokal Driver · versi uji 0.1</p></main>' + tabsBar(TABS, 'akun');
+  }
+
+  function runSim() {
+    const s = S();
+    if (!s.online || s.active) return;
+    const open = s.requests.filter((r) => r.status === 'new' || r.status === 'sent').length;
+    if (open < 3) later(() => { const s2 = S(); if (!s2.online || s2.active) return; s2.requests.unshift(newRequest()); store.save(); if (route()[0] === 'home') render(); else runSim(); }, (s.requests.length ? 6000 : 2500) + Math.random() * 3000);
+  }
+  function resolveSent() {
+    S().requests.filter((r) => r.status === 'sent' && !r.pending).forEach((r) => {
+      r.pending = true;
+      later(() => {
+        const s = S(); const req = s.requests.find((x) => x.id === r.id); if (!req || req.status !== 'sent') return;
+        req.pending = false;
+        if (!s.active && Math.random() < 0.75) {
+          s.active = Object.assign({}, req, { step: 0 });
+          s.requests.forEach((x) => { if (x.status === 'sent' || x.status === 'new') x.status = 'gone'; });
+          s.requests = s.requests.filter((x) => x.status !== 'gone');
+          store.save(); toast(req.customer + ' memilih tawaran Anda'); go('active');
+        } else { req.status = 'lost'; store.save(); if (route()[0] === 'home') render(); }
+      }, 3000 + Math.random() * 3000);
+    });
+  }
+
+  window.KD = {
+    toggle() { const s = S(); s.online = !s.online; if (!s.online) s.requests = []; store.save(); toast(s.online ? 'Anda online' : 'Anda offline'); render(); },
+    skip(id) { const s = S(); s.requests = s.requests.filter((r) => r.id !== id); store.save(); render(); },
+    setPrice(v) { offerPrice = v; render(); },
+    typePrice(v) { offerPrice = Number(String(v).replace(/\D/g, '')) || 0; const pv = document.getElementById('pv'); if (pv) pv.textContent = rp(offerPrice); },
+    sendOffer(id) {
+      if (offerPrice < 1000) { toast('Isi ongkos minimal Rp1.000'); return; }
+      const r = S().requests.find((x) => x.id === id); r.status = 'sent'; r.price = offerPrice; offerPrice = 0; store.save();
+      toast('Tawaran terkirim, menunggu pelanggan memilih'); go('home');
+    },
+    next() { const a = S().active; a.step++; store.save(); render(); },
+    sendReceipt() {
+      const v = Number(String(document.getElementById('nota').value).replace(/\D/g, ''));
+      if (!v) { toast('Isi total di nota dulu'); return; }
+      const a = S().active; a.receipt = v; a.receiptState = 'waiting'; store.save(); render();
+    },
+    finish() {
+      const s = S(); const a = s.active; a.status = 'done'; a.created = Date.now(); s.history.unshift(a); s.active = null; store.save();
+      toast('Order selesai. Ongkos ' + rp(a.price) + ' masuk pendapatan'); go('home');
+    },
+    setField(k, v) { S()[k] = v.trim(); store.save(); toast('Profil disimpan'); },
+    reset() { store.reset(); offerPrice = 0; toast('Data uji dihapus'); go('home'); }
+  };
+
+  window.render = function () {
+    clearTimers();
+    S().requests.forEach((r) => { r.pending = false; });
+    const [r, p] = route();
+    let html;
+    switch (r) {
+      case 'offer': html = offer(p); break;
+      case 'active': html = active(); break;
+      case 'riwayat': html = riwayat(); break;
+      case 'akun': html = akun(); break;
+      default: html = home();
+    }
+    if (html) app.innerHTML = html;
+    if (r !== 'offer') { runSim(); resolveSent(); }
+    const a = S().active;
+    if (r === 'active' && a && a.receiptState === 'waiting') later(() => { a.receiptState = 'ok'; a.step++; store.save(); toast('Pelanggan menyetujui nota'); render(); }, 3500);
+  };
+  render();
+})();
+</script>
+</body>
+</html>
