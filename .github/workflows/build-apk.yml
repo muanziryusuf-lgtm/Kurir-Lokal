@@ -30,6 +30,8 @@ jobs:
           fi
           P="$(printf '%s' "$KL_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
           echo "Panjang kata sandi: ${#P} karakter (seharusnya 24)"
+          echo "Sidik kata sandi: $(printf '%s' "$P" | sha256sum | cut -c1-12) (seharusnya 6d493f42414c)"
+          keytool -list -keystore android/app/kurirlokal-release.p12 -storetype PKCS12 -storepass "$P" >/dev/null && echo "Kunci terbuka dengan kata sandi ini" || echo "Kunci TIDAK terbuka dengan kata sandi ini"
       - name: Build APK Pelanggan dan Driver
         working-directory: android
         env:
