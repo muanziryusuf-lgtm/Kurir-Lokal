@@ -8,17 +8,21 @@ android {
         applicationId 'id.kurirlokal'
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName '0.2-uji'
+        // Nomor versi naik otomatis di setiap build GitHub Actions, supaya update bisa dipasang di atas versi lama.
+        def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0') as int
+        versionCode 100 + run
+        versionName "0.2-uji.${run}"
     }
 
-    // Kunci tanda tangan versi uji (dibuat otomatis oleh GitHub Actions). Bukan untuk Play Store.
+    // Kunci tanda tangan tetap. File kunci terenkripsi ada di repo; kata sandinya hanya di
+    // GitHub Secret KL_KEYSTORE_PASSWORD. Kunci yang sama di setiap build = update tanpa hapus aplikasi.
     signingConfigs {
         uji {
-            storeFile file(System.getenv('KL_KEYSTORE') ?: 'uji.keystore')
-            storePassword 'kurirlokal-uji'
-            keyAlias 'uji'
-            keyPassword 'kurirlokal-uji'
+            storeFile file('kurirlokal-release.p12')
+            storeType 'pkcs12'
+            storePassword System.getenv('KL_KEYSTORE_PASSWORD')
+            keyAlias 'kurirlokal'
+            keyPassword System.getenv('KL_KEYSTORE_PASSWORD')
         }
     }
 

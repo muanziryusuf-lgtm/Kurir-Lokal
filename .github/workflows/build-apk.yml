@@ -20,16 +20,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-      - name: Buat kunci tanda tangan versi uji
+      - name: Cek kata sandi kunci tanda tangan
+        env:
+          KL_KEYSTORE_PASSWORD: ${{ secrets.KL_KEYSTORE_PASSWORD }}
         run: |
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/uji.keystore" -alias uji \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass kurirlokal-uji -keypass kurirlokal-uji \
-            -dname "CN=Kurir Lokal Uji, C=ID"
+          if [ -z "$KL_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secret KL_KEYSTORE_PASSWORD belum diisi di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
       - name: Build APK Pelanggan dan Driver
         working-directory: android
         env:
-          KL_KEYSTORE: ${{ runner.temp }}/uji.keystore
+          KL_KEYSTORE_PASSWORD: ${{ secrets.KL_KEYSTORE_PASSWORD }}
         run: gradle assemblePelangganRelease assembleDriverRelease --no-daemon --stacktrace
       - name: Kumpulkan APK
         run: |
@@ -53,5 +55,5 @@ jobs:
           TAG="uji-${{ github.run_number }}"
           gh release create "$TAG" out/*.apk --repo "${{ github.repository }}" \
             --title "Kurir Lokal versi uji #${{ github.run_number }}" \
-            --notes "APK uji coba (bukan untuk Play Store). Pasang KurirLokal-Pelanggan-uji.apk untuk pelanggan dan KurirLokal-Driver-uji.apk untuk driver. Sudah tersambung ke server: daftar akun, pesanan, tawaran harga, lokasi driver, dan chat. Hapus versi lama dulu sebelum memasang." \
+            --notes "APK uji coba (bukan untuk Play Store). Pasang KurirLokal-Pelanggan-uji.apk untuk pelanggan dan KurirLokal-Driver-uji.apk untuk driver. Sudah tersambung ke server: daftar akun, pesanan, tawaran harga, lokasi driver, dan chat. Bisa dipasang langsung di atas versi sebelumnya (mulai versi ini)." \
             --prerelease

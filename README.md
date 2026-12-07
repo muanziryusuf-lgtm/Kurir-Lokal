@@ -27,4 +27,4 @@ Uji lokal: `firebase emulators:exec --project demo-kl --only auth,firestore ...`
 
 Setiap push ke `main` menjalankan GitHub Actions (`.github/workflows/build-apk.yml`) yang membuat kedua APK dan menerbitkannya di halaman Releases (dilewati selama config Firebase belum diisi).
 
-APK ditandatangani dengan kunci uji yang dibuat ulang di setiap build, jadi untuk memasang versi baru, hapus dulu versi lama di HP.
+APK ditandatangani dengan kunci tetap (`android/app/kurirlokal-release.p12`, terenkripsi). Kata sandinya disimpan di GitHub Secret `KL_KEYSTORE_PASSWORD`, jangan pernah ditulis di repo. Nomor versi naik otomatis, jadi versi baru bisa dipasang langsung di atas versi lama tanpa dihapus.
