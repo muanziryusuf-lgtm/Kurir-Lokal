@@ -23,6 +23,19 @@
     return '<svg aria-hidden="true" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (P[name] || '') + '</svg>';
   };
 
+  // Logo aplikasi (Konsep C): pelanggan = orang di latar kuning, driver = orang ber-helm di latar biru tua
+  const BG = '<rect width="108" height="108" rx="26" fill="';
+  const BOLT = c => '<path transform="translate(48.5 70) scale(.85)" d="M7 0L0 13h6l-3 10L13 8H7l3-8z" fill="' + c + '"/>';
+  const BODY = c => '<path d="M24 90c0-18 13-28 30-28s30 10 30 28z" fill="' + c + '"/>';
+  const LOGO = {
+    pelanggan: BG + '#F5A524"/><circle cx="54" cy="40" r="15" fill="#17324D"/>' + BODY('#17324D') + BOLT('#F5A524'),
+    driver: BG + '#17324D"/>' + BODY('#F5A524') + '<path d="M34 50c0-16 9-27 20-27s20 11 20 27v6H34z" fill="#F5A524"/><rect x="39" y="38" width="30" height="11" rx="5.5" fill="#17324D"/><path d="M41 32c3-4 7-6 11-6" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none" opacity=".6"/>' + BOLT('#17324D')
+  };
+  window.logo = (who, size) => {
+    const s = size || 32;
+    return '<svg class="logo" aria-hidden="true" width="' + s + '" height="' + s + '" viewBox="0 0 108 108">' + (LOGO[who] || '') + '</svg>';
+  };
+
   window.SERVICES = {
     ojek: { name: 'Ojek', desc: 'Antar Anda ke tujuan', icon: 'ojek' },
     barang: { name: 'Kirim Barang', desc: 'Paket & dokumen', icon: 'barang' },

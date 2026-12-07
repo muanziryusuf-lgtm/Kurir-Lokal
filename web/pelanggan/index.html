@@ -97,7 +97,7 @@
   // ---------- Beranda ----------
   function home() {
     const a = active();
-    let h = '<header class="top"><div class="row between"><div class="brand"><span class="mark">' + ic('bolt', 18) + '</span>Kurir Lokal</div><span class="pill amber">Versi uji</span></div>' +
+    let h = '<header class="top"><div class="row between"><div class="brand">' + logo('pelanggan', 34) + 'Kurir Lokal</div><span class="pill amber">Versi uji</span></div>' +
       '<h1 style="margin-top:16px">Halo, ' + esc(profile ? profile.name : '') + '</h1><div class="sub">Mau ke mana atau kirim apa hari ini?</div></header><main>';
     if (a) {
       h += '<button class="card row" style="width:100%;text-align:left;cursor:pointer;border-color:var(--amber)" onclick="go(\'' + (a.status === 'open' ? 'offers' : 'trip') + '\')">' +

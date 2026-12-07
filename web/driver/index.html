@@ -136,7 +136,7 @@
     const done = myOrders.filter((h) => h.status === 'done' && (h.doneAt || 0) >= today());
     const earn = done.reduce((a, h) => a + (h.price || 0), 0);
     const on = !!(drv && drv.online);
-    let h = '<header class="top"><div class="row between"><div class="brand"><span class="mark">' + ic('bolt', 18) + '</span>Kurir Lokal Driver</div><span class="pill amber">Versi uji</span></div>' +
+    let h = '<header class="top"><div class="row between"><div class="brand">' + logo('driver', 34) + 'Kurir Lokal Driver</div><span class="pill amber">Versi uji</span></div>' +
       '<div class="row between" style="margin-top:16px"><div><h1>' + (on ? 'Anda sedang online' : 'Anda sedang offline') + '</h1><div class="sub">' + (on ? 'Order dalam ' + RADIUS_KM + ' km akan masuk di bawah' : 'Nyalakan untuk menerima order') + '</div></div>' +
       '<button class="switch ' + (on ? 'on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="Online" onclick="KD.toggle()"></button></div>' +
       '<div class="grid2" style="margin-top:14px"><div class="stat"><b>' + rp(earn) + '</b><span>Ongkos hari ini</span></div><div class="stat"><b>' + done.length + '</b><span>Order selesai hari ini</span></div></div></header><main>';

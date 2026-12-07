@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo Kurir Lokal Pelanggan: sosok orang di latar kuning (Konsep C) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F5A524" android:pathData="M24,0h60a24,24 0,0 1,24 24v60a24,24 0,0 1,-24 24h-60a24,24 0,0 1,-24 -24v-60a24,24 0,0 1,24 -24z"/>
+    <path android:fillColor="#17324D" android:pathData="M39,40a15,15 0,1 0,30 0a15,15 0,1 0,-30 0z"/>
+    <path android:fillColor="#17324D" android:pathData="M24,90c0,-18 13,-28 30,-28s30,10 30,28z"/>
+    <group android:translateX="48.5" android:translateY="70" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:fillColor="#F5A524" android:pathData="M7,0L0,13H6L3,23L13,8H7L10,0Z"/>
+    </group>
+</vector>
