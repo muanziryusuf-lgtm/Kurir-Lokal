@@ -189,7 +189,7 @@
     const done = myOrders.filter((h) => h.status === 'done' && (h.doneAt || 0) >= today());
     const earn = done.reduce((a, h) => a + (h.price || 0), 0);
     const on = !!(drv && drv.online);
-    let h = '<header class="top"><div class="row between"><div class="brand">' + logo('driver', 34) + 'Kurir Lokal Driver</div><span class="pill amber">Versi uji</span></div>' +
+    let h = '<header class="top"><div class="row between"><div class="brand">' + logo('driver', 34) + 'Kurir Lokal Driver</div></div>' +
       '<div class="row between" style="margin-top:16px"><div><h1>' + (on ? 'Anda sedang online' : 'Anda sedang offline') + '</h1><div class="sub">' + (on ? 'Order dalam ' + RADIUS_KM + ' km akan masuk di bawah' : 'Nyalakan untuk menerima order') + '</div></div>' +
       '<button class="switch ' + (on ? 'on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="Online" onclick="KD.toggle()"></button></div>' +
       '<div class="grid2" style="margin-top:14px"><div class="stat"><b>' + rp(earn) + '</b><span>Ongkos hari ini</span></div><div class="stat"><b>' + done.length + '</b><span>Order selesai hari ini</span></div></div></header><main>';
@@ -282,8 +282,7 @@
       '<label class="f" for="mt">Motor & plat nomor</label><input class="input" id="mt" value="' + esc(d.motor || '') + '" onchange="KD.setField(\'motor\',this.value)">' +
       '<label class="f">Nomor HP</label><div><b>' + esc(K.showPhone(p.phone)) + '</b></div><label class="f">Penilaian</label><div>' + rating + ' · ' + (d.trips || 0) + ' trip</div></div>' +
       notifCard(true) +
-      '<div class="card"><h2>Tentang versi uji</h2><p class="small muted" style="margin:0">Order, tawaran, lokasi, dan chat sudah tersambung ke aplikasi pelanggan. Selama online, lokasi tetap terkirim walau aplikasi ditutup.</p></div>' +
-      '<button class="btn ghost" onclick="KD.logout()">Keluar dari akun</button><p class="testnote">Kurir Lokal Driver · versi uji 0.2</p></main>' + tabsBar(TABS, 'akun');
+      '<button class="btn ghost" onclick="KD.logout()">Keluar dari akun</button><p class="testnote">Kurir Lokal Driver · versi 0.3</p></main>' + tabsBar(TABS, 'akun');
   }
 
   function lengkapi() {

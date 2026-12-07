@@ -11,7 +11,7 @@ android {
         // Nomor versi naik otomatis di setiap build GitHub Actions, supaya update bisa dipasang di atas versi lama.
         def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '0') as int
         versionCode 100 + run
-        versionName "0.2-uji.${run}"
+        versionName "0.3.${run}"
     }
 
     // Kunci tanda tangan tetap. File kunci terenkripsi ada di repo; kata sandinya hanya di

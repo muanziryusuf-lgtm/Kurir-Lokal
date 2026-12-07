@@ -97,7 +97,7 @@
   // ---------- Beranda ----------
   function home() {
     const a = active();
-    let h = '<header class="top"><div class="row between"><div class="brand">' + logo('pelanggan', 34) + 'Kurir Lokal</div><span class="pill amber">Versi uji</span></div>' +
+    let h = '<header class="top"><div class="row between"><div class="brand">' + logo('pelanggan', 34) + 'Kurir Lokal</div></div>' +
       '<h1 style="margin-top:16px">Halo, ' + esc(profile ? profile.name : '') + '</h1><div class="sub">Mau ke mana atau kirim apa hari ini?</div></header><main>';
     if (a) {
       h += '<button class="card row" style="width:100%;text-align:left;cursor:pointer;border-color:var(--amber)" onclick="go(\'' + (a.status === 'open' ? 'offers' : 'trip') + '\')">' +
@@ -108,7 +108,7 @@
     h += '<div class="card" style="margin-top:12px"><h2>Cara kerja tarif</h2><div class="small muted">Anda pesan tanpa harga. Driver terdekat mengirim tawaran harga, lalu Anda pilih yang paling cocok. Untuk makanan dan belanja, driver membayar dulu, lalu Anda ganti sesuai nota ditambah ongkos yang disepakati.</div></div>';
     const recent = orders.filter((o) => o.status === 'done' || o.status === 'cancelled').slice(0, 3);
     if (recent.length) h += '<div class="sec">Pesanan terakhir</div><div class="card">' + recent.map(orderRow).join('') + '</div>';
-    h += '<p class="testnote">Versi uji coba. Pembayaran QRIS/Transfer diatur langsung dengan driver.</p></main>' + tabsBar(TABS, 'home');
+    h += '<p class="testnote">Pembayaran QRIS/Transfer diatur langsung dengan driver.</p></main>' + tabsBar(TABS, 'home');
     return h;
   }
 
@@ -252,8 +252,7 @@
     const p = profile || {};
     return header('Akun', false) + '<main><div class="card"><label class="f" for="nm" style="margin-top:0">Nama Anda</label><input class="input" id="nm" value="' + esc(p.name || '') + '" onchange="KL.setName(this.value)">' +
       '<label class="f">Nomor HP</label><div><b>' + esc(K.showPhone(p.phone)) + '</b></div></div>' +
-      '<div class="card"><h2>Tentang versi uji</h2><p class="small muted" style="margin:0">Pesanan, tawaran driver, lokasi, dan chat sudah tersambung ke server. Pembayaran QRIS/Transfer masih diatur langsung dengan driver.</p></div>' +
-      '<button class="btn ghost" onclick="KL.logout()">Keluar dari akun</button><p class="testnote">Kurir Lokal Pelanggan · versi uji 0.2</p></main>' + tabsBar(TABS, 'akun');
+      '<button class="btn ghost" onclick="KL.logout()">Keluar dari akun</button><p class="testnote">Kurir Lokal · versi 0.3</p></main>' + tabsBar(TABS, 'akun');
   }
 
   // ---------- Aksi ----------

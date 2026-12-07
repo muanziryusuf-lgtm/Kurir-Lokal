@@ -1,4 +1,4 @@
-name: Build APK uji
+name: Build APK
 
 on:
   push:
@@ -40,8 +40,8 @@ jobs:
       - name: Kumpulkan APK
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/pelanggan/release/*.apk out/KurirLokal-Pelanggan-uji.apk
-          cp android/app/build/outputs/apk/driver/release/*.apk out/KurirLokal-Driver-uji.apk
+          cp android/app/build/outputs/apk/pelanggan/release/*.apk out/KurirLokal-Pelanggan.apk
+          cp android/app/build/outputs/apk/driver/release/*.apk out/KurirLokal-Driver.apk
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
@@ -56,8 +56,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="uji-${{ github.run_number }}"
+          TAG="versi-${{ github.run_number }}"
           gh release create "$TAG" out/*.apk --repo "${{ github.repository }}" \
-            --title "Kurir Lokal versi uji #${{ github.run_number }}" \
-            --notes "APK uji coba (bukan untuk Play Store). Pasang KurirLokal-Pelanggan-uji.apk untuk pelanggan dan KurirLokal-Driver-uji.apk untuk driver. Sudah tersambung ke server: daftar akun, pesanan, tawaran harga, lokasi driver, dan chat. Bisa dipasang langsung di atas versi sebelumnya (mulai versi ini)." \
-            --prerelease
+            --title "Kurir Lokal versi #${{ github.run_number }}" \
+            --notes "Pasang KurirLokal-Pelanggan.apk untuk pelanggan dan KurirLokal-Driver.apk untuk driver. Bisa dipasang langsung di atas versi sebelumnya tanpa menghapus aplikasi." \
+            --latest
