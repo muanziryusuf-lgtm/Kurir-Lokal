@@ -32,8 +32,10 @@
   let unUser = null, unDrv = null, unMine = null, unOpen = null, watchId = null;
   let pos = null, lastSent = { t: 0, p: null }, custPhone = '', custFor = null, lastActiveId = null;
   let sent = {};
+  let firstOpenSnap = true, natKey = '', natSt = null;
+  const NAT = window.KLNative || null;   // ada hanya di APK driver
   const sentKey = () => 'kd_sent_' + (user ? user.uid : '');
-  const saveSent = () => { try { localStorage.setItem(sentKey(), JSON.stringify(sent)); } catch (e) {} };
+  const saveSent = () => { try { localStorage.setItem(sentKey(), JSON.stringify(sent)); } catch (e) {} syncNative(); };
   const active = () => myOrders.find((o) => o.status === 'taken') || null;
   const header = (title, back) => '<header class="top slim">' + (back ? '<button class="iconbtn" aria-label="Kembali" onclick="history.back()">' + ic('back') + '</button>' : '') + '<h1>' + title + '</h1></header>';
   const TABS = [{ r: 'home', ic: 'home', label: 'Order' }, { r: 'riwayat', ic: 'wallet', label: 'Pendapatan' }, { r: 'akun', ic: 'user', label: 'Profil' }];
@@ -52,7 +54,8 @@
     [unUser, unDrv, unMine, unOpen].forEach((f) => f && f());
     unUser = unDrv = unMine = unOpen = null; stopGps(); K.chat.stop();
     user = u; profile = null; drv = undefined; myOrders = []; openOrders = []; loaded = false;
-    if (!u) { if (!['masuk', 'daftar'].includes(route()[0])) location.hash = 'masuk'; else render(); return; }
+    natKey = ''; firstOpenSnap = true;
+    if (!u) { if (NAT) NAT.stopWatch(); if (!['masuk', 'daftar'].includes(route()[0])) location.hash = 'masuk'; else render(); return; }
     try { sent = JSON.parse(localStorage.getItem(sentKey())) || {}; } catch (e) { sent = {}; }
     unUser = K.listen(K.doc('users', u.uid), (d) => { profile = d.data() || {}; refresh(); });
     unDrv = K.listen(K.doc('drivers', u.uid), (d) => { drv = d.exists() ? d.data() : null; syncOnline(); refresh(); });
@@ -66,7 +69,7 @@
   function syncActive() {
     const a = active();
     if (a && a.id !== lastActiveId) {
-      if (lastActiveId === null && sent[a.id] != null) { toast(a.customerName + ' memilih tawaran Anda'); }
+      if (sent[a.id] != null) { toast(a.customerName + ' memilih tawaran Anda'); alertKL('pilih_' + a.id, 'Tawaran Anda dipilih!', a.customerName + ' memilih Anda untuk ' + SERVICES[a.svc].name + '. Buka aplikasi untuk mulai jalan.'); }
       sent = {}; saveSent();
       if (route()[0] !== 'chat') go('active');
     }
@@ -86,7 +89,9 @@
     const on = !!(drv && drv.online);
     if (on || active()) startGps(); else stopGps();
     const wantOpen = on && !active();
+    syncNative();
     if (wantOpen && !unOpen) {
+      firstOpenSnap = true;
       unOpen = K.listen(K.byField('orders', 'status', 'open'), (snap) => {
         const prevIds = openOrders.map((o) => o.id);
         openOrders = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((o) => o.customerId !== user.uid && Date.now() - o.created < MAX_AGE);
@@ -98,11 +103,59 @@
             if (!nowIds.includes(id) && !(active() && active().id === id)) { delete sent[id]; saveSent(); toast('Pelanggan memilih driver lain atau membatalkan'); if (route()[0] === 'home') render(); }
           });
         }, 3000);
-        if (ids.some((id) => !prevIds.includes(id)) && route()[0] !== 'home') toast('Ada order baru');
+        const fresh = nearby().filter((o) => !prevIds.includes(o.id));
+        if (!firstOpenSnap && fresh.length) {
+          if (route()[0] !== 'home') toast('Ada order baru');
+          fresh.forEach((o) => alertKL(o.id, 'Order baru: ' + SERVICES[o.svc].name + (o.d != null ? ' · ' + K.km(o.d) : ''), o.customerName + '\nDari: ' + o.from + '\nKe: ' + o.to));
+        }
+        firstOpenSnap = false;
         refresh();
       });
     } else if (!wantOpen && unOpen) { unOpen(); unOpen = null; openOrders = []; }
   }
+  // ---------- Notifikasi order ----------
+  // Di APK: notifikasi Android bersuara (juga saat aplikasi ditutup, lewat layanan latar selama online).
+  // Di browser: bunyi bip saja.
+  function alertKL(key, title, text) {
+    if (NAT) { try { NAT.notifyOrder(key, title, text); } catch (e) {} return; }
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; const ac = new C();
+      [0, 0.35].forEach((t) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.25, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.3); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.3); });
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    } catch (e) {}
+  }
+  // Layanan latar Android berjalan selama driver online.
+  function syncNative() {
+    if (!NAT || !user) return;
+    const on = !!(drv && drv.online), a = active();
+    const watchOrders = on && !a, waiting = watchOrders && Object.keys(sent).length > 0;
+    const key = on ? [user.uid, watchOrders, waiting].join('|') : 'off';
+    if (key === natKey) return;
+    natKey = key;
+    try {
+      if (on) { const c = window.FIREBASE_CONFIG; NAT.watch(user.uid, user.refreshToken || '', c.apiKey, c.projectId, watchOrders, waiting); }
+      else NAT.stopWatch();
+    } catch (e) { console.error(e); }
+    readNative();
+  }
+  function readNative() {
+    if (!NAT) return;
+    try { const st = JSON.parse(NAT.status()); const ch = !natSt || st.notif !== natSt.notif || st.battery !== natSt.battery; natSt = st; if (ch && ['home', 'akun'].includes(route()[0])) render(); } catch (e) {}
+  }
+  const notifCard = (full) => {
+    if (!NAT || !natSt) return '';
+    const ok = natSt.notif && natSt.battery;
+    if (!full && ok) return '';
+    let h = '<div class="card"' + (ok ? '' : ' style="border-color:var(--amber)"') + '><h2>Notifikasi order</h2>';
+    h += '<p class="small muted" style="margin-top:0">Selama Anda online, HP akan berbunyi saat ada order baru, juga saat aplikasi ditutup.</p>';
+    h += '<div class="total"><span>Izin notifikasi</span><b>' + (natSt.notif ? 'Aktif' : 'Mati') + '</b></div>';
+    h += '<div class="total"><span>Boleh jalan di latar</span><b>' + (natSt.battery ? 'Ya' : 'Belum') + '</b></div>';
+    if (!natSt.notif) h += '<button class="btn sm" style="margin-top:10px" onclick="KLNative.askNotif()">Nyalakan notifikasi</button>';
+    if (!natSt.battery) h += '<button class="btn sm" style="margin-top:10px" onclick="KLNative.askBattery()">Izinkan jalan di latar</button>';
+    if (full) h += '<p class="small muted">Di HP Xiaomi, Oppo, Vivo, atau Realme: buka Pengaturan aplikasi KL Driver, nyalakan <b>Mulai otomatis</b> dan pilih <b>Tanpa batasan</b> untuk baterai, supaya notifikasi tidak terhenti.</p><button class="btn ghost sm" onclick="KLNative.openSettings()">Buka pengaturan notifikasi</button>';
+    return h + '</div>';
+  };
+
   function startGps() {
     if (watchId != null || !navigator.geolocation) return;
     watchId = navigator.geolocation.watchPosition((p) => {
@@ -142,6 +195,7 @@
       '<div class="grid2" style="margin-top:14px"><div class="stat"><b>' + rp(earn) + '</b><span>Ongkos hari ini</span></div><div class="stat"><b>' + done.length + '</b><span>Order selesai hari ini</span></div></div></header><main>';
     const a = active();
     if (a) h += '<button class="card row" style="width:100%;text-align:left;cursor:pointer;border-color:var(--amber)" onclick="go(\'active\')">' + svcIcon(a.svc) + '<span class="grow"><b>Order aktif: ' + SERVICES[a.svc].name + '</b><br><span class="small muted">' + esc(STEPS_DRIVER[a.svc][a.step]) + '</span></span><span class="pill amber">Buka</span></button>';
+    if (on) h += notifCard(false);
     if (on && !pos) h += '<div class="banner" style="margin-bottom:12px">Mencari lokasi Anda… Pastikan GPS menyala dan izin lokasi diberikan.</div>';
     const reqs = nearby();
     h += '<div class="sec row between"><span>Order masuk</span>' + (on && !a ? '<span class="spin" aria-label="Mencari order"></span>' : '') + '</div>';
@@ -149,7 +203,7 @@
     else if (a) h += '<div class="empty">Selesaikan order aktif dulu untuk menerima order baru.</div>';
     else if (!reqs.length) h += '<div class="empty">Menunggu order di sekitar Anda…</div>';
     else h += reqs.map(reqCard).join('');
-    h += '<p class="testnote">Biarkan aplikasi tetap terbuka saat online supaya lokasi Anda terus terkirim.</p></main>' + tabsBar(TABS, 'home');
+    h += '<p class="testnote">' + (NAT ? 'Selama online, order baru tetap berbunyi walau aplikasi ditutup. Matikan tombol online kalau sedang tidak narik.' : 'Biarkan aplikasi tetap terbuka saat online supaya lokasi Anda terus terkirim.') + '</p></main>' + tabsBar(TABS, 'home');
     return h;
   }
 
@@ -227,7 +281,8 @@
     return header('Profil', false) + '<main><div class="card"><label class="f" for="nm" style="margin-top:0">Nama</label><input class="input" id="nm" value="' + esc(d.name || p.name || '') + '" onchange="KD.setField(\'name\',this.value)">' +
       '<label class="f" for="mt">Motor & plat nomor</label><input class="input" id="mt" value="' + esc(d.motor || '') + '" onchange="KD.setField(\'motor\',this.value)">' +
       '<label class="f">Nomor HP</label><div><b>' + esc(K.showPhone(p.phone)) + '</b></div><label class="f">Penilaian</label><div>' + rating + ' · ' + (d.trips || 0) + ' trip</div></div>' +
-      '<div class="card"><h2>Tentang versi uji</h2><p class="small muted" style="margin:0">Order, tawaran, lokasi, dan chat sudah tersambung ke aplikasi pelanggan. Lokasi hanya terkirim saat aplikasi terbuka.</p></div>' +
+      notifCard(true) +
+      '<div class="card"><h2>Tentang versi uji</h2><p class="small muted" style="margin:0">Order, tawaran, lokasi, dan chat sudah tersambung ke aplikasi pelanggan. Selama online, lokasi tetap terkirim walau aplikasi ditutup.</p></div>' +
       '<button class="btn ghost" onclick="KD.logout()">Keluar dari akun</button><p class="testnote">Kurir Lokal Driver · versi uji 0.2</p></main>' + tabsBar(TABS, 'akun');
   }
 
@@ -242,7 +297,10 @@
   window.KD = {
     toggle() {
       const on = !(drv && drv.online);
-      F.updateDoc(K.doc('drivers', user.uid), { online: on }).then(() => toast(on ? 'Anda online' : 'Anda offline')).catch((e) => toast(K.authError(e)));
+      F.updateDoc(K.doc('drivers', user.uid), { online: on }).then(() => {
+        toast(on ? 'Anda online' : 'Anda offline');
+        if (on && NAT) { readNative(); if (natSt && !natSt.battery) setTimeout(() => NAT.askBattery(), 800); }
+      }).catch((e) => toast(K.authError(e)));
     },
     setPrice(v) { offerPrice = v; render(); },
     typePrice(v) { offerPrice = Number(String(v).replace(/\D/g, '')) || 0; const pv = document.getElementById('pv'); if (pv) pv.textContent = rp(offerPrice); },
@@ -294,7 +352,10 @@
       F.setDoc(K.doc('drivers', user.uid), { name: (profile && profile.name) || 'Driver', motor: document.getElementById('l_motor').value.trim(), online: false, ratingSum: 0, ratingCount: 0, trips: 0, created: Date.now() })
         .then(() => go('home')).catch((e) => toast(K.authError(e)));
     },
+    nativeChanged() { readNative(); },
+    openFromNotif() { if (active()) go('active'); else go('home'); },
     async logout() {
+      if (NAT) NAT.stopWatch();
       if (drv && drv.online) await F.updateDoc(K.doc('drivers', user.uid), { online: false }).catch(() => {});
       K.logout();
     }
