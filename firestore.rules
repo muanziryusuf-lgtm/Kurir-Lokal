@@ -3,6 +3,21 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
+    function ownerDoc() { return /databases/$(database)/documents/config/owner; }
+    // Admin = akun yang tercatat di config/owner (diisi sekali dari aplikasi KL Admin).
+    function isAdmin() { return signedIn() && exists(ownerDoc()) && me() in get(ownerDoc()).data.uids; }
+    // Driver lama (tanpa kolom status) dianggap sudah disetujui.
+    function statusOf(d) { return d.get('status', 'approved'); }
+    function approved(uid) {
+      return statusOf(get(/databases/$(database)/documents/drivers/$(uid)).data) == 'approved';
+    }
+
+    match /config/owner {
+      allow read: if signedIn();
+      // Hanya sekali: akun pertama yang mengklaim menjadi pemilik. Selanjutnya diubah lewat Firebase console.
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['uids', 'at'])
+        && request.resource.data.uids == [me()];
+    }
 
     match /users/{uid} {
       allow read: if signedIn();
@@ -11,13 +26,37 @@ service cloud.firestore {
 
     match /drivers/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && me() == uid;
+      // Driver baru selalu mulai "pending" dan offline sampai disetujui admin.
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.online == false;
+      // Driver mengubah datanya sendiri, tapi tidak boleh mengubah status,
+      // dan hanya boleh online kalau sudah disetujui.
+      allow update: if signedIn() && me() == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'statusAt', 'statusNote'])
+        && (request.resource.data.get('online', false) == false || statusOf(request.resource.data) == 'approved');
+      // Admin: setujui / tolak / blokir.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusAt', 'statusNote', 'online'])
+        && request.resource.data.status in ['pending', 'approved', 'rejected', 'blocked']
+        && (request.resource.data.get('online', false) == false || request.resource.data.status == 'approved');
       // Pelanggan boleh menambah satu penilaian (1-5 bintang).
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingSum', 'ratingCount'])
         && request.resource.data.ratingCount == resource.data.ratingCount + 1
         && request.resource.data.ratingSum - resource.data.ratingSum >= 1
         && request.resource.data.ratingSum - resource.data.ratingSum <= 5;
+    }
+
+    // Foto dokumen driver (foto diri, KTP, SIM, STNK), disimpan sebagai gambar kecil di Firestore.
+    match /driverDocs/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['foto', 'ktp', 'sim', 'stnk', 'at'])
+        && (!('foto' in request.resource.data) || request.resource.data.foto.size() < 250000)
+        && (!('ktp' in request.resource.data) || request.resource.data.ktp.size() < 250000)
+        && (!('sim' in request.resource.data) || request.resource.data.sim.size() < 250000)
+        && (!('stnk' in request.resource.data) || request.resource.data.stnk.size() < 250000);
     }
 
     match /orders/{orderId} {
@@ -30,10 +69,12 @@ service cloud.firestore {
 
       match /offers/{driverId} {
         allow read: if signedIn();
-        allow write: if signedIn() && me() == driverId;
+        // Hanya driver yang sudah disetujui yang boleh mengirim tawaran.
+        allow create, update: if signedIn() && me() == driverId && approved(me());
+        allow delete: if signedIn() && me() == driverId;
       }
       match /chat/{msgId} {
-        allow read: if signedIn() && party();
+        allow read: if signedIn() && (party() || isAdmin());
         allow create: if signedIn() && party() && request.resource.data.from == me();
       }
     }

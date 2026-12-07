@@ -32,6 +32,9 @@
   let unUser = null, unDrv = null, unMine = null, unOpen = null, watchId = null;
   let pos = null, lastSent = { t: 0, p: null }, custPhone = '', custFor = null, lastActiveId = null;
   let sent = {};
+  let docs = null, unDocs = null, docBusy = '';
+  const status = () => (drv && drv.status) || 'approved';   // driver lama tanpa status = sudah disetujui
+  const DOCS = [['foto', 'Foto diri', 'Wajah terlihat jelas'], ['ktp', 'KTP', 'Foto KTP asli'], ['sim', 'SIM', 'SIM C yang masih berlaku'], ['stnk', 'STNK', 'STNK motor yang dipakai']];
   let firstOpenSnap = true, natKey = '', natSt = null;
   const NAT = window.KLNative || null;   // ada hanya di APK driver
   const sentKey = () => 'kd_sent_' + (user ? user.uid : '');
@@ -45,26 +48,33 @@
 
   K.useAuth({
     afterRegister: (u, v) => F.setDoc(K.doc('drivers', u.uid), {
-      name: v.a_name, motor: v.a_motor,
+      name: v.a_name, motor: v.a_motor, status: 'pending',
       online: false, ratingSum: 0, ratingCount: 0, trips: 0, created: Date.now()
     })
   });
 
   K.onAuth((u) => {
-    [unUser, unDrv, unMine, unOpen].forEach((f) => f && f());
-    unUser = unDrv = unMine = unOpen = null; stopGps(); K.chat.stop();
+    [unUser, unDrv, unMine, unOpen, unDocs].forEach((f) => f && f());
+    unUser = unDrv = unMine = unOpen = unDocs = null; docs = null; stopGps(); K.chat.stop();
     user = u; profile = null; drv = undefined; myOrders = []; openOrders = []; loaded = false;
     natKey = ''; firstOpenSnap = true;
     if (!u) { if (NAT) NAT.stopWatch(); if (!['masuk', 'daftar'].includes(route()[0])) location.hash = 'masuk'; else render(); return; }
     try { sent = JSON.parse(localStorage.getItem(sentKey())) || {}; } catch (e) { sent = {}; }
     unUser = K.listen(K.doc('users', u.uid), (d) => { profile = d.data() || {}; refresh(); });
-    unDrv = K.listen(K.doc('drivers', u.uid), (d) => { drv = d.exists() ? d.data() : null; syncOnline(); refresh(); });
+    unDrv = K.listen(K.doc('drivers', u.uid), (d) => { drv = d.exists() ? d.data() : null; syncDocs(); syncOnline(); refresh(); });
     unMine = K.listen(K.byField('orders', 'driverId', u.uid), (snap) => {
       myOrders = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.takenAt || b.created) - (a.takenAt || a.created));
       loaded = true; syncActive(); syncOnline(); refresh();
     });
     if (['masuk', 'daftar'].includes(route()[0])) location.hash = 'home'; else render();
   });
+
+  // Dokumen pendaftaran hanya dibaca selama belum disetujui.
+  function syncDocs() {
+    const need = drv && status() !== 'approved';
+    if (need && !unDocs) unDocs = K.listen(K.doc('driverDocs', user.uid), (d) => { docs = d.exists() ? d.data() : {}; refresh(); }, () => { docs = {}; refresh(); });
+    else if (!need && unDocs) { unDocs(); unDocs = null; docs = null; }
+  }
 
   function syncActive() {
     const a = active();
@@ -186,6 +196,7 @@
 
   // ---------- Beranda ----------
   function home() {
+    if (status() !== 'approved') return waitView();
     const done = myOrders.filter((h) => h.status === 'done' && (h.doneAt || 0) >= today());
     const earn = done.reduce((a, h) => a + (h.price || 0), 0);
     const on = !!(drv && drv.online);
@@ -214,6 +225,29 @@
       routeBlock(r.from, r.to) + (r.note ? '<p class="small" style="margin:10px 0 0"><b>Catatan:</b> ' + esc(r.note) + '</p>' : '') +
       '<div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><span class="pill">' + PAY[r.pay] + '</span>' + (isBuyService(r.svc) ? '<span class="pill amber">Driver talangi dulu</span>' : '') + (r.budget ? '<span class="pill">Perkiraan belanja ' + rp(r.budget) + '</span>' : '') + '</div>' +
       '<button class="btn ' + (mine != null ? 'ghost ' : '') + 'sm" style="margin-top:12px;width:100%" onclick="go(\'offer/' + r.id + '\')">' + (mine != null ? 'Ubah tawaran' : 'Kirim tawaran') + '</button></div>';
+  }
+
+  // ---------- Menunggu persetujuan ----------
+  function waitView() {
+    const st = status(), d = docs || {};
+    const missing = DOCS.filter((x) => !d[x[0]]).length;
+    let h = '<header class="top"><div class="brand">' + logo('driver', 34) + 'Kurir Lokal Driver</div>';
+    if (st === 'blocked') h += '<h1 style="margin-top:16px">Akun Anda diblokir</h1><div class="sub">Anda tidak bisa online atau menerima order. Hubungi pemilik Kurir Lokal.</div></header><main>';
+    else if (st === 'rejected') h += '<h1 style="margin-top:16px">Pendaftaran belum diterima</h1><div class="sub">' + (drv.statusNote ? esc(drv.statusNote) : 'Hubungi pemilik Kurir Lokal untuk tahu alasannya.') + '</div></header><main>';
+    else h += '<h1 style="margin-top:16px">' + (missing ? 'Lengkapi dokumen Anda' : 'Menunggu persetujuan') + '</h1><div class="sub">' + (missing ? 'Unggah ' + missing + ' foto lagi supaya bisa diperiksa pemilik Kurir Lokal.' : 'Dokumen sudah lengkap. Pemilik Kurir Lokal akan memeriksa dan menyetujui akun Anda.') + '</div></header><main>';
+    if (st === 'pending') {
+      h += '<div class="card"><h2>Dokumen pendaftaran</h2><p class="small muted" style="margin-top:0">Foto hanya bisa dilihat oleh Anda dan pemilik Kurir Lokal.</p>';
+      h += DOCS.map((x) => {
+        const has = !!d[x[0]], busy = docBusy === x[0];
+        return '<div class="list-item">' + (has ? '<img src="' + d[x[0]] + '" alt="' + x[1] + '" style="width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none">' : '<span style="width:52px;height:52px;border-radius:10px;background:var(--navy-soft);color:var(--navy);display:grid;place-items:center;flex:none">' + ic('user', 22) + '</span>') +
+          '<div class="grow"><b>' + x[1] + '</b><div class="small muted">' + (has ? 'Sudah diunggah' : x[2]) + '</div></div>' +
+          '<label class="btn ' + (has ? 'ghost ' : '') + 'sm" style="cursor:pointer">' + (busy ? 'Mengunggah…' : has ? 'Ganti' : 'Unggah') +
+          '<input type="file" accept="image/*" style="display:none" onchange="KD.upload(\'' + x[0] + '\', this)"' + (docBusy ? ' disabled' : '') + '></label></div>';
+      }).join('') + '</div>';
+      if (docs === null) h += '<div class="empty">Memuat…</div>';
+    }
+    h += '<div class="card"><div class="total"><span>Nama</span><b>' + esc(drv.name || '') + '</b></div><div class="total"><span>Motor & plat</span><b>' + esc(drv.motor || '') + '</b></div><p class="small muted" style="margin-bottom:0">Data salah? Ubah di menu Profil.</p></div>';
+    return h + '</main>' + tabsBar(TABS, 'home');
   }
 
   // ---------- Kirim tawaran ----------
@@ -295,6 +329,7 @@
   let cancelArmed = false;
   window.KD = {
     toggle() {
+      if (status() !== 'approved') { toast('Akun Anda belum disetujui'); return; }
       const on = !(drv && drv.online);
       F.updateDoc(K.doc('drivers', user.uid), { online: on }).then(() => {
         toast(on ? 'Anda online' : 'Anda offline');
@@ -348,8 +383,19 @@
     setField(k, v) { const o = {}; o[k] = v.trim(); F.updateDoc(K.doc('drivers', user.uid), o).then(() => toast('Profil disimpan')).catch((e) => toast(K.authError(e))); },
     completeDriver() {
       const f = document.getElementById('lf'); if (!f.reportValidity()) return;
-      F.setDoc(K.doc('drivers', user.uid), { name: (profile && profile.name) || 'Driver', motor: document.getElementById('l_motor').value.trim(), online: false, ratingSum: 0, ratingCount: 0, trips: 0, created: Date.now() })
+      F.setDoc(K.doc('drivers', user.uid), { name: (profile && profile.name) || 'Driver', motor: document.getElementById('l_motor').value.trim(), status: 'pending', online: false, ratingSum: 0, ratingCount: 0, trips: 0, created: Date.now() })
         .then(() => go('home')).catch((e) => toast(K.authError(e)));
+    },
+    async upload(kind, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      docBusy = kind; render();
+      try {
+        const data = await K.shrinkImage(file);
+        await F.setDoc(K.doc('driverDocs', user.uid), { [kind]: data, at: Date.now() }, { merge: true });
+        toast('Foto tersimpan');
+      } catch (e) { toast(e && e.code ? K.authError(e) : 'Foto gagal diproses. Coba foto lain.'); }
+      docBusy = ''; render();
     },
     nativeChanged() { readNative(); },
     openFromNotif() { if (active()) go('active'); else go('home'); },

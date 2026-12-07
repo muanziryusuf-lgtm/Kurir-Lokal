@@ -42,6 +42,27 @@
     return 'Terjadi kesalahan: ' + (c || (e && e.message) || e);
   };
 
+  // Perkecil foto (maks. 1000 px, JPEG) supaya muat disimpan di Firestore (< 240 KB per foto).
+  K.shrinkImage = (file) => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let side = 1000, q = 0.72, out = '';
+      for (let i = 0; i < 6; i++) {
+        const k = Math.min(1, side / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL('image/jpeg', q);
+        if (out.length < 240000) { resolve(out); return; }
+        side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.06);
+      }
+      reject(new Error('terlalu besar'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bukan gambar')); };
+    img.src = url;
+  });
+
   if (!K.configured) return;
 
   const app = F.initializeApp(window.FIREBASE_CONFIG);

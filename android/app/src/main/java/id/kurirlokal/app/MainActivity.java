@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -29,6 +30,9 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int REQ_LOC = 7;
     private static final int REQ_NOTIF = 8;
+    private static final int REQ_FILE = 9;
+    /** Menunggu foto yang dipilih (unggah dokumen driver). */
+    private ValueCallback<Uri[]> pendingFiles;
     /** true selama aplikasi tampil di layar (layanan latar tidak perlu mengecek order). */
     static volatile boolean visible;
     private WebView web;
@@ -78,18 +82,36 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
                 }
             }
+
+            // Pilih foto dari galeri / kamera untuk <input type="file"> (unggah KTP, SIM, STNK).
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (pendingFiles != null) pendingFiles.onReceiveValue(null);
+                pendingFiles = callback;
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("image/*");
+                    startActivityForResult(Intent.createChooser(i, "Pilih foto"), REQ_FILE);
+                } catch (Exception e) {
+                    pendingFiles = null;
+                    return false;
+                }
+                return true;
+            }
         });
         if (isDriver()) web.addJavascriptInterface(new Bridge(), "KLNative");
         setContentView(web);
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl("https://" + HOST + "/index.html");
-        if (!hasLocation() && Build.VERSION.SDK_INT >= 23) {
+        if (!isAdmin() && !hasLocation() && Build.VERSION.SDK_INT >= 23) {
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
         } else askNotif();
         if (isDriver()) Notif.channels(this);
     }
 
     private boolean isDriver() { return getPackageName().endsWith(".driver"); }
+    private boolean isAdmin() { return getPackageName().endsWith(".admin"); }
 
     private void askNotif() {
         if (isDriver() && Build.VERSION.SDK_INT >= 33
@@ -160,6 +182,17 @@ public class MainActivity extends Activity {
                     : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
             startActivity(i);
         } catch (Exception ignored) { }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_FILE && pendingFiles != null) {
+            Uri[] res = null;
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) res = new Uri[]{data.getData()};
+            pendingFiles.onReceiveValue(res);
+            pendingFiles = null;
+        }
     }
 
     @Override

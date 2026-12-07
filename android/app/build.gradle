@@ -30,11 +30,13 @@ android {
     productFlavors {
         pelanggan { dimension 'peran'; applicationIdSuffix '.pelanggan' }
         driver { dimension 'peran'; applicationIdSuffix '.driver' }
+        admin { dimension 'peran'; applicationIdSuffix '.admin' }
     }
 
     sourceSets {
         pelanggan { assets.srcDirs = ['../../web/pelanggan', '../../web/shared'] }
         driver { assets.srcDirs = ['../../web/driver', '../../web/shared'] }
+        admin { assets.srcDirs = ['../../web/admin', '../../web/shared'] }
     }
 
     buildTypes {

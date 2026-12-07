@@ -36,12 +36,13 @@ jobs:
         working-directory: android
         env:
           KL_KEYSTORE_PASSWORD: ${{ secrets.KL_KEYSTORE_PASSWORD }}
-        run: gradle assemblePelangganRelease assembleDriverRelease --no-daemon --stacktrace
+        run: gradle assemblePelangganRelease assembleDriverRelease assembleAdminRelease --no-daemon --stacktrace
       - name: Kumpulkan APK
         run: |
           mkdir -p out
           cp android/app/build/outputs/apk/pelanggan/release/*.apk out/KurirLokal-Pelanggan.apk
           cp android/app/build/outputs/apk/driver/release/*.apk out/KurirLokal-Driver.apk
+          cp android/app/build/outputs/apk/admin/release/*.apk out/KurirLokal-Admin.apk
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
@@ -59,5 +60,5 @@ jobs:
           TAG="versi-${{ github.run_number }}"
           gh release create "$TAG" out/*.apk --repo "${{ github.repository }}" \
             --title "Kurir Lokal versi #${{ github.run_number }}" \
-            --notes "Pasang KurirLokal-Pelanggan.apk untuk pelanggan dan KurirLokal-Driver.apk untuk driver. Bisa dipasang langsung di atas versi sebelumnya tanpa menghapus aplikasi." \
+            --notes "Pasang KurirLokal-Pelanggan.apk untuk pelanggan dan KurirLokal-Driver.apk untuk driver. KurirLokal-Admin.apk hanya untuk pemilik. Bisa dipasang langsung di atas versi sebelumnya tanpa menghapus aplikasi." \
             --latest

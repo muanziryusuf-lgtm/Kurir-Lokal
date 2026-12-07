@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17324D">
+<title>Kurir Lokal Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+#app{max-width:820px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.stat2{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:2px;text-align:left}
+.stat2 b{font-size:26px;font-weight:800;color:var(--navy)}
+.stat2 span{font-size:13px;color:var(--muted)}
+button.stat2{cursor:pointer;background:var(--navy);border-color:var(--navy)}
+button.stat2 b{color:var(--amber)} button.stat2 span{color:#fff}
+.pill.red{background:#FDECEA;color:var(--danger)}
+.pill.grey{background:#ECEEF1;color:#3C4753}
+.docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.docs figure{margin:0}
+.docs img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:var(--navy-soft);cursor:zoom-in;display:block}
+.docs .none{width:100%;aspect-ratio:4/3;border-radius:12px;border:1.5px dashed var(--line);display:grid;place-items:center;color:var(--muted);font-size:13px}
+.docs figcaption{font-size:13px;font-weight:700;margin-top:6px}
+.zoom{position:fixed;inset:0;background:rgba(10,20,30,.92);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
+.zoom img{max-width:100%;max-height:100%;border-radius:8px}
+.zoom button{position:absolute;top:12px;right:12px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow .btn{flex:1 1 140px}
+.btn.okb{background:var(--ok);color:#fff}
+.btn.danger{background:#fff;border:1.5px solid var(--danger);color:var(--danger)}
+.list-item.click{cursor:pointer;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;font:inherit}
+.chatro .bubble{max-width:90%}
+.chatro .chatlog{padding-bottom:0}
+.tabs .in{max-width:820px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="common.js"></script>
+<script src="config.js"></script>
+<script src="lib/firebase.js"></script>
+<script src="backend.js"></script>
+<script>
+(function () {
+  const APP = 'Kurir Lokal Admin';
+  const app = document.getElementById('app');
+  const K = window.KLB;
+  if (!K.configured) { window.render = () => { app.innerHTML = K.notConfiguredView(APP); }; render(); return; }
+  const F = K.F;
+
+  // ---------- Keadaan ----------
+  let user = null, owner, drivers = [], orders = [], newUsers = [], loaded = { d: false, o: false };
+  let subs = [], ownerSub = null;
+  const people = {};          // uid -> data users (nomor HP) yang sudah diambil
+  const docsCache = {};       // uid -> foto dokumen driver
+  let detail = { id: null, offers: null, chat: null };
+  let filter = 'semua', armed = '';
+  const isAdmin = () => !!(user && owner && Array.isArray(owner.uids) && owner.uids.includes(user.uid));
+  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const stOf = (d) => d.status || 'approved';   // driver lama tanpa status = sudah disetujui
+  const TABS = [{ r: 'home', ic: 'home', label: 'Ringkasan' }, { r: 'driver', ic: 'user', label: 'Driver' }, { r: 'order', ic: 'list', label: 'Order' }];
+  const header = (title, back) => '<header class="top slim">' + (back ? '<button class="iconbtn" aria-label="Kembali" onclick="history.back()">' + ic('back') + '</button>' : '') + '<h1>' + title + '</h1></header>';
+  const ADMIN_LOGO = '<svg class="logo" aria-hidden="true" width="34" height="34" viewBox="0 0 108 108"><rect width="108" height="108" rx="26" fill="#F5A524"/><path d="M54 20l26 11v19c0 17-11 31-26 38-15-7-26-21-26-38V31z" fill="#17324D"/><path d="M42 54l9 9 16-17" stroke="#F5A524" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+  const ORDER_ST = { open: ['Mencari driver', 'amber'], taken: ['Berjalan', ''], done: ['Selesai', 'ok'], cancelled: ['Dibatalkan', 'red'] };
+  const DRV_ST = { pending: ['Menunggu', 'amber'], approved: ['Aktif', 'ok'], rejected: ['Ditolak', 'red'], blocked: ['Diblokir', 'grey'] };
+  const pill = (pair) => '<span class="pill ' + pair[1] + '">' + pair[0] + '</span>';
+  const svcIcon = (svc) => '<span style="width:42px;height:42px;border-radius:12px;background:var(--navy-soft);color:var(--navy);display:grid;place-items:center;flex:none">' + ic((SERVICES[svc] || SERVICES.ojek).icon, 20) + '</span>';
+  const phoneLinks = (p) => p ? '<a class="btn ghost sm" href="tel:+' + p + '">' + ic('phone', 16) + 'Telepon</a><a class="btn ghost sm" href="' + K.waUrl(p) + '">WhatsApp</a>' : '';
+  const person = (uid) => {
+    if (!uid) return null;
+    if (!(uid in people)) { people[uid] = null; F.getDoc(K.doc('users', uid)).then((d) => { people[uid] = d.data() || {}; render(); }).catch(() => { people[uid] = {}; }); }
+    return people[uid];
+  };
+
+  function stopAll() { subs.forEach((f) => f && f()); subs = []; }
+
+  K.onAuth((u) => {
+    stopAll(); if (ownerSub) ownerSub(); ownerSub = null;
+    user = u; owner = undefined; drivers = []; orders = []; newUsers = []; loaded = { d: false, o: false };
+    if (!u) { if (!['masuk', 'daftar'].includes(route()[0])) location.hash = 'masuk'; else render(); return; }
+    ownerSub = K.listen(K.doc('config', 'owner'), (d) => {
+      const was = isAdmin();
+      owner = d.exists() ? d.data() : null;
+      if (isAdmin() && !was) startData();
+      if (!isAdmin()) stopAll();
+      render();
+    });
+    if (['masuk', 'daftar'].includes(route()[0])) location.hash = 'home'; else render();
+  });
+
+  function startData() {
+    stopAll();
+    subs.push(K.listen(K.col('drivers'), (s) => { drivers = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); loaded.d = true; refresh(); }));
+    subs.push(K.listen(F.query(K.col('orders'), F.orderBy('created', 'desc'), F.limit(200)), (s) => { orders = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); loaded.o = true; refresh(); }));
+    subs.push(K.listen(F.query(K.col('users'), F.where('created', '>=', today())), (s) => { newUsers = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); refresh(); }));
+  }
+  function refresh() { if (document.activeElement && document.activeElement.tagName === 'INPUT') return; render(); }
+
+  // ---------- Bukan admin ----------
+  function gate() {
+    let h = '<header class="top"><div class="brand">' + ADMIN_LOGO + APP + '</div></header><main>';
+    if (owner === undefined) return h + '<div class="empty">Memuat…</div></main>';
+    if (owner === null) {
+      h += '<div class="card"><h2>Jadikan akun ini pemilik</h2><p class="small muted" style="margin-top:0">Belum ada pemilik yang terdaftar. Akun yang pertama menekan tombol ini menjadi pemilik Kurir Lokal dan bisa menyetujui driver. Ini hanya bisa dilakukan sekali.</p>' +
+        '<div class="total"><span>Akun</span><b>' + esc(K.showPhone((person(user.uid) || {}).phone)) + '</b></div>' +
+        '<button class="btn" style="margin-top:12px" id="claimbtn" onclick="KA.claim()">Ya, saya pemilik Kurir Lokal</button></div>';
+    } else {
+      h += '<div class="card"><h2>Akun ini bukan pemilik</h2><p class="small muted" style="margin:0">Aplikasi ini hanya untuk pemilik Kurir Lokal. Masuk dengan nomor HP pemilik.</p></div>';
+    }
+    return h + '<button class="btn ghost" onclick="KA.logout()">Keluar dari akun</button></main>';
+  }
+
+  // ---------- Ringkasan ----------
+  function home() {
+    const t = today();
+    const todays = orders.filter((o) => (o.created || 0) >= t);
+    const by = (st) => todays.filter((o) => o.status === st).length;
+    const driverIds = new Set(drivers.map((d) => d.id));
+    const newCust = newUsers.filter((u) => !driverIds.has(u.id) && !owner.uids.includes(u.id)).length;
+    const online = drivers.filter((d) => d.online && stOf(d) === 'approved').length;
+    const active = drivers.filter((d) => stOf(d) === 'approved').length;
+    const pending = drivers.filter((d) => stOf(d) === 'pending').length;
+    const ongkos = todays.filter((o) => o.status === 'done').reduce((a, o) => a + (o.price || 0), 0);
+    let h = '<header class="top"><div class="brand">' + ADMIN_LOGO + APP + '</div><h1 style="margin-top:14px">Ringkasan hari ini</h1><div class="sub">' + new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '</div></header><main>';
+    if (!loaded.d || !loaded.o) return h + '<div class="empty">Memuat…</div></main>' + tabsBar(TABS, 'home');
+    h += '<div class="stats">' +
+      '<div class="stat2"><span>Order hari ini</span><b>' + todays.length + '</b><span>' + by('done') + ' selesai · ' + (by('taken') + by('open')) + ' berjalan · ' + by('cancelled') + ' batal</span></div>' +
+      '<div class="stat2"><span>Driver online</span><b>' + online + '</b><span>dari ' + active + ' driver aktif</span></div>' +
+      '<div class="stat2"><span>Pelanggan baru</span><b>' + newCust + '</b><span>daftar hari ini</span></div>' +
+      '<button class="stat2" onclick="go(\'driver\')"><span>Menunggu persetujuan</span><b>' + pending + '</b><span>Lihat driver →</span></button></div>';
+    h += '<div class="card"><h2>Order hari ini per layanan</h2>' + Object.keys(SERVICES).map((k) => {
+      const n = todays.filter((o) => o.svc === k).length, pct = todays.length ? Math.round(n / todays.length * 100) : 0;
+      return '<div style="margin:10px 0"><div class="row between small"><span>' + SERVICES[k].name + '</span><b>' + n + '</b></div><div style="height:8px;border-radius:4px;background:var(--navy-soft);margin-top:4px"><div style="height:8px;border-radius:4px;background:var(--navy);width:' + pct + '%"></div></div></div>';
+    }).join('') + '</div>';
+    h += '<div class="card"><h2>Pembayaran hari ini</h2>' +
+      '<div class="total"><span>Tunai</span><b>' + todays.filter((o) => o.pay === 'tunai').length + ' order</b></div>' +
+      '<div class="total"><span>QRIS / Transfer</span><b>' + todays.filter((o) => o.pay === 'qris').length + ' order</b></div>' +
+      '<div class="total big"><span>Ongkos order selesai</span><span>' + rp(ongkos) + '</span></div></div>';
+    return h + '</main>' + tabsBar(TABS, 'home');
+  }
+
+  // ---------- Driver ----------
+  function driverRow(d) {
+    const p = person(d.id) || {};
+    const rating = d.ratingCount ? ' · ★ ' + (d.ratingSum / d.ratingCount).toFixed(1).replace('.', ',') : '';
+    return '<button class="list-item click" onclick="go(\'drv/' + d.id + '\')"><span class="avatar">' + esc(initials(d.name)) + '</span><div class="grow"><b>' + esc(d.name || 'Driver') + '</b> ' + pill(DRV_ST[stOf(d)]) + (d.online && stOf(d) === 'approved' ? ' <span class="pill ok">Online</span>' : '') +
+      '<div class="small muted">' + esc(d.motor || '') + (p.phone ? ' · ' + esc(K.showPhone(p.phone)) : '') + '</div><div class="small muted">' + (d.trips || 0) + ' trip' + rating + (d.created ? ' · daftar ' + fmtTime(d.created) : '') + '</div></div></button>';
+  }
+  function driverList() {
+    let h = header('Driver', false) + '<main>';
+    if (!loaded.d) return h + '<div class="empty">Memuat…</div></main>' + tabsBar(TABS, 'driver');
+    const groups = [['pending', 'Menunggu persetujuan'], ['approved', 'Driver aktif'], ['blocked', 'Diblokir'], ['rejected', 'Ditolak']];
+    groups.forEach((g) => {
+      const list = drivers.filter((d) => stOf(d) === g[0]).sort((a, b) => (b.created || 0) - (a.created || 0));
+      if (!list.length && g[0] !== 'pending') return;
+      h += '<div class="sec">' + g[1] + ' (' + list.length + ')</div>';
+      h += list.length ? '<div class="card" style="padding:4px 16px">' + list.map(driverRow).join('') + '</div>' : '<div class="empty">Tidak ada driver yang menunggu.</div>';
+    });
+    return h + '</main>' + tabsBar(TABS, 'driver');
+  }
+  function driverDetail(id) {
+    const d = drivers.find((x) => x.id === id);
+    let h = header('Data driver', true) + '<main>';
+    if (!d) return h + '<div class="empty">' + (loaded.d ? 'Driver tidak ditemukan.' : 'Memuat…') + '</div></main>';
+    const p = person(id) || {}, st = stOf(d);
+    if (!(id in docsCache)) { docsCache[id] = null; F.getDoc(K.doc('driverDocs', id)).then((x) => { docsCache[id] = x.exists() ? x.data() : {}; render(); }).catch((e) => { docsCache[id] = {}; toast(K.authError(e)); render(); }); }
+    const docs = docsCache[id];
+    h += '<div class="card"><div class="row" style="margin-bottom:10px"><span class="avatar">' + esc(initials(d.name)) + '</span><div class="grow"><b style="font-size:17px">' + esc(d.name || 'Driver') + '</b><div>' + pill(DRV_ST[st]) + (d.online && st === 'approved' ? ' <span class="pill ok">Online</span>' : '') + '</div></div></div>' +
+      '<div class="total"><span>Nomor HP</span><b>' + esc(K.showPhone(p.phone)) + '</b></div>' +
+      '<div class="total"><span>Motor & plat</span><b>' + esc(d.motor || '-') + '</b></div>' +
+      '<div class="total"><span>Daftar</span><b>' + (d.created ? fmtTime(d.created) : '-') + '</b></div>' +
+      '<div class="total"><span>Trip selesai</span><b>' + (d.trips || 0) + '</b></div>' +
+      '<div class="total"><span>Penilaian</span><b>' + (d.ratingCount ? (d.ratingSum / d.ratingCount).toFixed(1).replace('.', ',') + ' dari ' + d.ratingCount : 'Belum ada') + '</b></div>' +
+      (d.statusNote ? '<div class="total"><span>Catatan</span><b>' + esc(d.statusNote) + '</b></div>' : '') +
+      '<div class="btnrow" style="margin-top:12px">' + phoneLinks(p.phone) + '</div></div>';
+    h += '<div class="card"><h2>Dokumen</h2>';
+    if (docs === null) h += '<div class="empty">Memuat foto…</div>';
+    else h += '<div class="docs">' + [['foto', 'Foto diri'], ['ktp', 'KTP'], ['sim', 'SIM'], ['stnk', 'STNK']].map((x) => '<figure>' + (docs[x[0]] ? '<img src="' + docs[x[0]] + '" alt="' + x[1] + ' ' + esc(d.name) + '" onclick="KA.zoom(\'' + id + '\',\'' + x[0] + '\')">' : '<div class="none">Belum ada</div>') + '<figcaption>' + x[1] + '</figcaption></figure>').join('') + '</div>' +
+      (st === 'approved' && !d.status ? '<p class="small muted" style="margin-bottom:0">Driver ini sudah aktif sebelum ada persetujuan, jadi mungkin belum mengunggah dokumen.</p>' : '');
+    h += '</div><div class="card"><h2>Tindakan</h2>';
+    if (st === 'pending' || st === 'rejected') {
+      h += '<label class="f" for="note" style="margin-top:0">Alasan kalau ditolak (boleh kosong)</label><input class="input" id="note" maxlength="200" placeholder="Contoh: Foto SIM kurang jelas, mohon unggah ulang" value="' + esc(d.statusNote || '') + '">' +
+        '<div class="btnrow" style="margin-top:12px"><button class="btn okb" onclick="KA.set(\'' + id + '\',\'approved\')">Setujui</button>' + (st === 'pending' ? '<button class="btn danger" id="b_rejected" onclick="KA.set(\'' + id + '\',\'rejected\')">Tolak</button>' : '<button class="btn ghost" onclick="KA.set(\'' + id + '\',\'pending\')">Minta unggah ulang</button>') + '</div>';
+    } else if (st === 'approved') {
+      h += '<p class="small muted" style="margin-top:0">Driver yang diblokir langsung offline dan tidak bisa menerima order.</p><button class="btn danger" id="b_blocked" onclick="KA.set(\'' + id + '\',\'blocked\')">Blokir driver</button>';
+    } else if (st === 'blocked') {
+      h += '<button class="btn okb" onclick="KA.set(\'' + id + '\',\'approved\')">Buka blokir</button>';
+    }
+    return h + '</div></main>';
+  }
+
+  // ---------- Order ----------
+  const FILTERS = [['semua', 'Semua', null], ['jalan', 'Berjalan', ['open', 'taken']], ['selesai', 'Selesai', ['done']], ['batal', 'Dibatalkan', ['cancelled']]];
+  function orderList() {
+    let h = header('Semua order', false) + '<main><div class="chips" style="margin-bottom:12px">' + FILTERS.map((f) => '<button class="chip ' + (filter === f[0] ? 'on' : '') + '" aria-pressed="' + (filter === f[0]) + '" onclick="KA.filter(\'' + f[0] + '\')">' + f[1] + '</button>').join('') + '</div>';
+    if (!loaded.o) return h + '<div class="empty">Memuat…</div></main>' + tabsBar(TABS, 'order');
+    const f = FILTERS.find((x) => x[0] === filter);
+    const list = orders.filter((o) => !f[2] || f[2].includes(o.status));
+    h += list.length ? '<div class="card" style="padding:4px 16px">' + list.map((o) => '<button class="list-item click" onclick="go(\'ord/' + o.id + '\')">' + svcIcon(o.svc) + '<div class="grow"><b>' + esc((SERVICES[o.svc] || {}).name || o.svc) + '</b> ' + pill(ORDER_ST[o.status] || [o.status, '']) +
+      '<div class="small muted">' + esc(o.customerName || '') + (o.driverName ? ' → ' + esc(o.driverName) : '') + '</div><div class="small muted">' + fmtTime(o.created) + ' · ' + (PAY[o.pay] || '') + '</div></div><b>' + (o.price ? rp(o.price) : '') + '</b></button>').join('') + '</div>'
+      : '<div class="empty">Belum ada order.</div>';
+    return h + '<p class="testnote">Menampilkan 200 order terbaru.</p></main>' + tabsBar(TABS, 'order');
+  }
+  function orderDetail(id) {
+    const o = orders.find((x) => x.id === id);
+    let h = header('Detail order', true) + '<main>';
+    if (!o) return h + '<div class="empty">' + (loaded.o ? 'Order tidak ditemukan.' : 'Memuat…') + '</div></main>';
+    if (detail.id !== id) {
+      detail = { id: id, offers: null, chat: null };
+      F.getDocs(K.col('orders', id, 'offers')).then((s) => { if (detail.id === id) { detail.offers = s.docs.map((d) => d.data()).sort((a, b) => a.price - b.price); render(); } }).catch(() => { detail.offers = []; });
+      F.getDocs(K.col('orders', id, 'chat')).then((s) => { if (detail.id === id) { detail.chat = s.docs.map((d) => d.data()).sort((a, b) => a.at - b.at); render(); } }).catch(() => { detail.chat = []; });
+    }
+    const c = person(o.customerId) || {}, dp = o.driverId ? (person(o.driverId) || {}) : null;
+    const steps = STEPS_PELANGGAN[o.svc] || [];
+    h += '<div class="card"><div class="row" style="margin-bottom:12px">' + svcIcon(o.svc) + '<div class="grow"><b>' + esc((SERVICES[o.svc] || {}).name || o.svc) + '</b> ' + pill(ORDER_ST[o.status] || [o.status, '']) + '<div class="small muted">' + fmtTime(o.created) + ' · No. ' + esc(o.id.slice(0, 8)) + '</div></div></div>' +
+      routeBlock(o.from || '', o.to || '') + (o.note ? '<p class="small" style="margin:10px 0 0"><b>Catatan:</b> ' + esc(o.note) + '</p>' : '') +
+      (o.status === 'taken' && steps[o.step] ? '<div class="banner" style="margin:12px 0 0">Tahap: ' + esc(steps[o.step]) + '</div>' : '') + '</div>';
+    h += '<div class="card"><h2>Pembayaran</h2><div class="total"><span>Cara bayar</span><b>' + (PAY[o.pay] || '-') + '</b></div>' +
+      '<div class="total"><span>Ongkos disepakati</span><b>' + (o.price ? rp(o.price) : '-') + '</b></div>' +
+      (o.receipt ? '<div class="total"><span>Nota belanja</span><b>' + rp(o.receipt) + '</b></div>' : '') +
+      (o.rating ? '<div class="total"><span>Nilai dari pelanggan</span><b>' + o.rating + ' ★</b></div>' : '') + '</div>';
+    h += '<div class="card"><h2>Pelanggan</h2><div class="total"><span>' + esc(o.customerName || '') + '</span><b>' + esc(K.showPhone(c.phone)) + '</b></div><div class="btnrow" style="margin-top:10px">' + phoneLinks(c.phone) + '</div></div>';
+    if (dp) h += '<div class="card"><h2>Driver</h2><div class="total"><span>' + esc(o.driverName || '') + '</span><b>' + esc(K.showPhone(dp.phone)) + '</b></div><div class="btnrow" style="margin-top:10px">' + phoneLinks(dp.phone) + '<button class="btn ghost sm" onclick="go(\'drv/' + o.driverId + '\')">Data driver</button></div></div>';
+    h += '<div class="card"><h2>Tawaran harga</h2>' + (detail.offers === null ? '<div class="small muted">Memuat…</div>' : detail.offers.length ? detail.offers.map((f) => '<div class="total"><span>' + esc(f.name) + (f.driverId === o.driverId ? ' ✓ dipilih' : '') + '</span><b>' + rp(f.price) + '</b></div>').join('') : '<div class="small muted">Tidak ada tawaran tersimpan.</div>') + '</div>';
+    h += '<div class="card chatro"><h2>Chat pelanggan dan driver</h2>' + (detail.chat === null ? '<div class="small muted">Memuat…</div>' : detail.chat.length ? '<div class="chatlog">' + detail.chat.map((m) => '<div class="bubble' + (m.from === o.driverId ? ' me' : '') + '"><b class="small">' + (m.from === o.driverId ? 'Driver' : 'Pelanggan') + '</b><br>' + esc(m.text) + '<span class="t">' + fmtTime(m.at) + '</span></div>').join('') + '</div>' : '<div class="small muted">Tidak ada chat.</div>') + '</div>';
+    return h + '</main>';
+  }
+
+  // ---------- Aksi ----------
+  window.KA = {
+    async claim() {
+      const b = document.getElementById('claimbtn'); if (b) b.disabled = true;
+      try { await F.setDoc(K.doc('config', 'owner'), { uids: [user.uid], at: Date.now() }); toast('Akun ini sekarang pemilik Kurir Lokal'); go('home'); }
+      catch (e) { if (b) b.disabled = false; toast(K.authError(e)); }
+    },
+    async set(id, st) {
+      const needConfirm = st === 'rejected' || st === 'blocked';
+      if (needConfirm && armed !== id + st) {
+        armed = id + st; const b = document.getElementById('b_' + st);
+        if (b) b.textContent = 'Tekan sekali lagi untuk ' + (st === 'blocked' ? 'memblokir' : 'menolak');
+        setTimeout(() => { armed = ''; }, 4000); return;
+      }
+      armed = '';
+      const noteEl = document.getElementById('note');
+      const data = { status: st, statusAt: Date.now(), statusNote: st === 'rejected' && noteEl ? noteEl.value.trim() : '' };
+      if (st !== 'approved') data.online = false;
+      try {
+        await F.updateDoc(K.doc('drivers', id), data);
+        toast({ approved: 'Driver disetujui', rejected: 'Pendaftaran ditolak', blocked: 'Driver diblokir', pending: 'Driver diminta mengunggah ulang' }[st]);
+        if (document.activeElement) document.activeElement.blur();
+        render();
+      } catch (e) { toast(K.authError(e)); }
+    },
+    filter(f) { filter = f; render(); },
+    zoom(id, kind) {
+      const src = (docsCache[id] || {})[kind]; if (!src) return;
+      const z = document.createElement('div'); z.className = 'zoom';
+      z.innerHTML = '<img alt="Foto dokumen"><button class="iconbtn" aria-label="Tutup">✕</button>';
+      z.querySelector('img').src = src;
+      z.onclick = () => z.remove();
+      document.body.appendChild(z);
+    },
+    logout() { K.logout(); }
+  };
+
+  window.render = function () {
+    const [r, p] = route();
+    if (!user) { app.innerHTML = K.authView({ mode: r === 'daftar' ? 'daftar' : 'masuk', appName: APP, regSub: 'Daftar akun pemilik' }); return; }
+    if (!isAdmin()) { app.innerHTML = gate(); return; }
+    let html;
+    switch (r) {
+      case 'driver': html = driverList(); break;
+      case 'drv': html = driverDetail(p); break;
+      case 'order': html = orderList(); break;
+      case 'ord': html = orderDetail(p); break;
+      default: html = home();
+    }
+    app.innerHTML = html;
+  };
+  app.innerHTML = '<main><div class="empty">Memuat…</div></main>';
+})();
+</script>
+</body>
+</html>
