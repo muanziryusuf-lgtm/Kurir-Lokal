@@ -20,9 +20,9 @@ android {
         uji {
             storeFile file('kurirlokal-release.p12')
             storeType 'pkcs12'
-            storePassword System.getenv('KL_KEYSTORE_PASSWORD')
+            storePassword System.getenv('KL_KEYSTORE_PASSWORD')?.trim()
             keyAlias 'kurirlokal'
-            keyPassword System.getenv('KL_KEYSTORE_PASSWORD')
+            keyPassword System.getenv('KL_KEYSTORE_PASSWORD')?.trim()
         }
     }
 
