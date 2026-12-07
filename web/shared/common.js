@@ -66,4 +66,20 @@
     'Dari</div><b>' + esc(from) + '</b></div><span class="vline"></span><span></span><span class="dot b"></span><div><div class="small muted">Ke</div><b>' + esc(to) + '</b></div></div>';
 
   window.PAY = { tunai: 'Tunai', qris: 'QRIS / Transfer' };
+  window.initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  /* Tahap order (indeks sama di kedua aplikasi). Untuk makanan/belanja, tahap 1 = beli & kirim nota. */
+  window.STEPS_PELANGGAN = {
+    ojek: ['Driver menuju lokasi jemput', 'Driver sudah sampai', 'Dalam perjalanan', 'Sampai di tujuan, silakan bayar'],
+    barang: ['Driver menuju lokasi ambil', 'Barang sudah diambil', 'Dalam pengiriman', 'Barang sampai, silakan bayar'],
+    makanan: ['Driver menuju toko', 'Driver membelikan pesanan', 'Pesanan diantar', 'Pesanan sampai, silakan bayar'],
+    belanja: ['Driver menuju toko', 'Driver membelikan titipan', 'Titipan diantar', 'Titipan sampai, silakan bayar']
+  };
+  window.STEPS_DRIVER = {
+    ojek: ['Menuju lokasi jemput', 'Sudah sampai, jemput pelanggan', 'Antar ke tujuan', 'Terima pembayaran'],
+    barang: ['Menuju lokasi ambil', 'Ambil barang', 'Antar ke tujuan', 'Terima pembayaran'],
+    makanan: ['Menuju toko', 'Beli pesanan & kirim nota', 'Antar ke pelanggan', 'Terima pembayaran'],
+    belanja: ['Menuju toko', 'Beli titipan & kirim nota', 'Antar ke pelanggan', 'Terima pembayaran']
+  };
+  window.BUY_STEP = 1;
 })();

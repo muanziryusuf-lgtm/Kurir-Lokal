@@ -41,12 +41,17 @@ jobs:
         with:
           name: kurir-lokal-apk
           path: out/*.apk
+      - name: Cek sambungan server sudah diisi
+        id: cfg
+        run: |
+          if grep -q "FIREBASE_CONFIG = null" web/shared/config.js; then echo "siap=tidak" >> "$GITHUB_OUTPUT"; echo "Config Firebase belum diisi, Release dilewati."; else echo "siap=ya" >> "$GITHUB_OUTPUT"; fi
       - name: Terbitkan sebagai Release (mudah diunduh dari HP)
+        if: steps.cfg.outputs.siap == 'ya'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="uji-${{ github.run_number }}"
           gh release create "$TAG" out/*.apk --repo "${{ github.repository }}" \
             --title "Kurir Lokal versi uji #${{ github.run_number }}" \
-            --notes "APK uji coba (bukan untuk Play Store). Pasang KurirLokal-Pelanggan-uji.apk untuk pelanggan dan KurirLokal-Driver-uji.apk untuk driver. Data di dalamnya hanya contoh." \
+            --notes "APK uji coba (bukan untuk Play Store). Pasang KurirLokal-Pelanggan-uji.apk untuk pelanggan dan KurirLokal-Driver-uji.apk untuk driver. Sudah tersambung ke server: daftar akun, pesanan, tawaran harga, lokasi driver, dan chat. Hapus versi lama dulu sebelum memasang." \
             --prerelease

@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid;
+    }
+
+    match /drivers/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && me() == uid;
+      // Pelanggan boleh menambah satu penilaian (1-5 bintang).
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingSum', 'ratingCount'])
+        && request.resource.data.ratingCount == resource.data.ratingCount + 1
+        && request.resource.data.ratingSum - resource.data.ratingSum >= 1
+        && request.resource.data.ratingSum - resource.data.ratingSum <= 5;
+    }
+
+    match /orders/{orderId} {
+      function order() { return get(/databases/$(database)/documents/orders/$(orderId)).data; }
+      function party() { return me() == order().customerId || me() == order().driverId; }
+
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.customerId == me() && request.resource.data.status == 'open';
+      allow update: if signedIn() && (resource.data.customerId == me() || resource.data.driverId == me());
+
+      match /offers/{driverId} {
+        allow read: if signedIn();
+        allow write: if signedIn() && me() == driverId;
+      }
+      match /chat/{msgId} {
+        allow read: if signedIn() && party();
+        allow create: if signedIn() && party() && request.resource.data.from == me();
+      }
+    }
+  }
+}

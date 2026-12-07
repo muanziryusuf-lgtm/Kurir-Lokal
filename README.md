@@ -1,14 +1,30 @@
 # Kurir Lokal (versi uji)
 
-Dua aplikasi Android uji coba:
+Dua aplikasi Android:
 
-- **Kurir Lokal** (`web/pelanggan`) untuk pelanggan: pesan Ojek, Kirim Barang, Pesan Makanan, Titip Belanja tanpa harga, lalu pilih tawaran driver.
-- **KL Driver** (`web/driver`) untuk driver: online/offline, kirim tawaran ongkos, kirim nota belanja, tagih pelanggan.
+- **Kurir Lokal** (`web/pelanggan`) untuk pelanggan: daftar dengan nomor HP, pesan Ojek, Kirim Barang, Pesan Makanan, Titip Belanja tanpa harga, pilih tawaran driver, lihat lokasi driver, chat, setujui nota, beri nilai.
+- **Kurir Lokal Driver** (`web/driver`) untuk driver: online/offline, lihat order dalam 15 km, kirim tawaran ongkos, kirim lokasi GPS, kirim nota belanja, chat, tagih pelanggan.
 
-Ini prototipe: belum ada server, login, GPS, atau pembayaran sungguhan. Order dan tawaran dibuat otomatis sebagai contoh, dan data tersimpan di HP saja.
+## Server
+
+Memakai Firebase (paket gratis Spark): Authentication (Email/Password; nomor HP diubah jadi alamat `hp62…@kurirlokal.app`, tanpa SMS) dan Cloud Firestore.
+
+- Isi `web/shared/config.js` dengan config aplikasi web dari Firebase console.
+- Pasang `firestore.rules` di Firestore > Rules.
+- Peta memakai Leaflet + OpenStreetMap.
+
+Data di Firestore:
+
+- `users/{uid}`: nama, nomor HP.
+- `drivers/{uid}`: nama, motor, online, lat/lng/locAt, ratingSum/ratingCount, trips.
+- `orders/{id}`: pesanan (status `open` → `taken` → `done`/`cancelled`, `step`, `price`, `receipt`/`receiptState`), dengan subkoleksi `offers/{driverUid}` dan `chat/{id}`.
+
+`web/shared/lib/` berisi Firebase JS SDK dan Leaflet yang sudah dibundel (`tools/build-lib.sh` untuk membangun ulang).
+
+Uji lokal: `firebase emulators:exec --project demo-kl --only auth,firestore ...` lalu buka halaman dengan `?emu=1`.
 
 ## Build
 
-Setiap push ke `main` menjalankan GitHub Actions (`.github/workflows/build-apk.yml`) yang membuat kedua APK dan menerbitkannya di halaman Releases.
+Setiap push ke `main` menjalankan GitHub Actions (`.github/workflows/build-apk.yml`) yang membuat kedua APK dan menerbitkannya di halaman Releases (dilewati selama config Firebase belum diisi).
 
 APK ditandatangani dengan kunci uji yang dibuat ulang di setiap build, jadi untuk memasang versi baru, hapus dulu versi lama di HP.
