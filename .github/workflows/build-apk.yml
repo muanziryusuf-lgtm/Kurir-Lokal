@@ -28,6 +28,8 @@ jobs:
             echo "::error::Secret KL_KEYSTORE_PASSWORD belum diisi di Settings > Secrets and variables > Actions."
             exit 1
           fi
+          P="$(printf '%s' "$KL_KEYSTORE_PASSWORD" | tr -d '[:space:]')"
+          echo "Panjang kata sandi: ${#P} karakter (seharusnya 24)"
       - name: Build APK Pelanggan dan Driver
         working-directory: android
         env:
